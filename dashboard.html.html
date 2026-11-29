@@ -526,6 +526,23 @@
             .suite-language { grid-column: 1 / -1; grid-row: 2; padding: 8px 16px; }
             #root .suite-tabs { grid-row: 3; }
         }
+        /* เมนูหลักแบบกะทัดรัดบนมือถือ: โลโก้+ภาษาแถวเดียว, แท็บและตัวกรองเตี้ยลง */
+        .suite-language .lang-short { display: none; }
+        @media(max-width: 639px) {
+            #root .suite-nav { grid-template-columns: minmax(0,1fr) auto; }
+            .suite-brand { grid-column: 1; grid-row: 1; padding: 8px 12px; gap: 8px !important; }
+            .suite-brand > div:first-child { width: 32px; height: 32px; border-radius: 9px; }
+            .suite-brand h1 { font-size: 14px; }
+            .suite-brand p { display: none; }
+            .suite-language { grid-column: 2; grid-row: 1; padding: 6px 10px 6px 0; gap: 2px; }
+            .suite-language button { min-height: 28px; padding: 2px 7px; font-size: 11px; line-height: 1.4; }
+            .suite-language .lang-full { display: none; }
+            .suite-language .lang-short { display: inline; }
+            #root .suite-tabs { grid-column: 1 / -1; grid-row: 2; padding: 0 12px 8px; gap: 2px; }
+            #root .suite-tabs button { min-height: 32px; padding: 4px 10px; font-size: 11px; }
+            #root .suite-filters { padding: 6px 12px; gap: 6px; }
+            #root .suite-filters button { min-height: 28px; }
+        }
 </style>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap">
     <script src="api-config.js"></script>
@@ -4246,8 +4263,8 @@
                         </div>
 
                         <div className="suite-language print-hidden" role="group" aria-label="Language / ภาษา / 语言 / ဘာသာစကား">
-                            {[['th','ไทย'],['en','English'],['zh','中文'],['my','မြန်မာ']].map(([code,label]) => (
-                                <button key={code} type="button" lang={code} aria-pressed={uiLanguage === code} onClick={() => window.HaierI18n.setLanguage(code)}>{label}</button>
+                            {[['th','ไทย','TH'],['en','English','EN'],['zh','中文','中'],['my','မြန်မာ','MM']].map(([code,label,short]) => (
+                                <button key={code} type="button" lang={code} aria-label={label} aria-pressed={uiLanguage === code} onClick={() => window.HaierI18n.setLanguage(code)}><span className="lang-full">{label}</span><span className="lang-short" aria-hidden="true">{short}</span></button>
                             ))}
                         </div>
                         <div className="suite-tabs flex items-center justify-start sm:justify-center gap-2 order-last xl:order-none w-full xl:w-auto overflow-x-auto pb-2 xl:pb-0 hide-scrollbar shrink-0">
