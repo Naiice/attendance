@@ -834,368 +834,707 @@
             );
         };
 
+        /* ===== หน้า All: SummaryDashboard (ใช้ข้อมูลชุดเดียวกับหน้าอื่น: status, line, group/role/role2-4, isKey, statusesByDate) ===== */
+        const SD_STATUS_ORDER = ['มาปกติ', 'สาย', 'ลาป่วย', 'ลากิจ', 'ลาพักร้อน', 'ลาอื่นๆ', 'ขาดงาน', 'ลาออก', 'ไม่มีข้อมูล'];
+        const SD_STATUS_COLOR = {
+            'มาปกติ': '#22c55e', 'สาย': '#f97316', 'ลาป่วย': '#94a3b8', 'ลากิจ': '#d946ef',
+            'ลาพักร้อน': '#a855f7', 'ลาอื่นๆ': '#3b82f6', 'ขาดงาน': '#ef4444', 'ลาออก': '#1e293b', 'ไม่มีข้อมูล': '#cbd5e1'
+        };
+        const SD_NOT_CAME = ['ลาป่วย', 'ลากิจ', 'ลาพักร้อน', 'ลาอื่นๆ', 'ขาดงาน'];
+        const SD_NONE_LINE = 'ไม่ระบุ';
+        const SD_STATIONS = [...SECTIONS, { id: 'none', name: 'ไม่ระบุจุด', sub: '' }];
+        const SD_STATION_COLOR = { front: '#6366f1', middle: '#0ea5e9', test: '#a855f7', final: '#f59e0b', none: '#94a3b8' };
+        const SD_KEY_ROLES = [
+            { id: 'supervisor', label: 'Supervisor', keywords: ['supervisor', 'ซุปเปอร์', 'sup'] },
+            { id: 'leader', label: 'Leader', keywords: ['leader', 'หัวหน้า', 'lead'] },
+            { id: 'welding', label: 'Welding', keywords: ['welding', 'weld', 'เชื่อม'] },
+            { id: 'vacuum', label: 'Vacuum / Charging', keywords: ['vacuum', 'vac', 'แวคคัม', 'แวคคั่ม', 'แวค', 'charging', 'charge', 'เติมสาร', 'ชาร์จ'] },
+            { id: 'pinch', label: 'Pinch-off', keywords: ['pinch', 'พินช์', 'พิน', 'ปิดระบบ', 'ปิดผนึก', 'บีบ'] },
+            { id: 'cooling', label: 'Cooling / Test', keywords: ['cooling', 'cool', 'ทดสอบ', 'test', 'เทส'] },
+            { id: 'screw', label: 'Screw', keywords: ['screw', 'สกรู', 'ขัน'] },
+            { id: 'flag', label: 'ติดธงตำแหน่งสำคัญ', keywords: [] }
+        ];
+
+        const sdStatusOf = (e) => {
+            const s = String(e.status || '');
+            return SD_STATUS_ORDER.find(k => k !== 'ไม่มีข้อมูล' && s.includes(k)) || 'ไม่มีข้อมูล';
+        };
+        const sdLineKey = (e) => {
+            if (e._sdLine !== undefined) return e._sdLine;
+            const m = String(e.line || '').match(/\d+/);
+            return m ? m[0] : SD_NONE_LINE;
+        };
+        const sdStationOf = (e) => {
+            if (e._sdSt !== undefined) return e._sdSt;
+            const f = [e.group, e.role, e.role2, e.role3, e.role4].map(v => String(v || '').toLowerCase());
+            const hit = SECTIONS.find(sec => sec.keywords.some(k => f.some(x => x.includes(k.toLowerCase()))));
+            return hit ? hit.id : 'none';
+        };
+        const sdKeyRolesOf = (e) => {
+            if (e._sdRoles !== undefined) return e._sdRoles;
+            const f = [e.role, e.role2, e.role3, e.role4, e.group].map(v => String(v || '').toLowerCase());
+            const ids = SD_KEY_ROLES.filter(r => r.keywords.some(k => f.some(x => x.includes(k.toLowerCase())))).map(r => r.id);
+            if (['y', '1', 'yes', 'true'].includes(String(e.isKey || '').trim().toLowerCase())) ids.push('flag');
+            return ids;
+        };
+        const sdRoleLabel = (id) => (SD_KEY_ROLES.find(r => r.id === id) || { label: id }).label;
+        const sdLineLabel = (k) => (k === SD_NONE_LINE ? SD_NONE_LINE : `LINE ${k}`);
+        const sdIsCame = (s) => s === 'มาปกติ' || s === 'สาย';
+        const sdBreakdown = (list) => {
+            const counts = {};
+            SD_STATUS_ORDER.forEach(s => { counts[s] = 0; });
+            list.forEach(e => { counts[sdStatusOf(e)] += 1; });
+            const total = list.length;
+            const present = counts['มาปกติ'] + counts['สาย'];
+            const notCame = total - present - counts['ลาออก'] - counts['ไม่มีข้อมูล'];
+            return { counts, total, present, notCame, rate: total > 0 ? (present / total) * 100 : null };
+        };
+        const sdRateText = (r) => (r === null || r === undefined ? '–' : `${r.toFixed(1)}%`);
+
+        /* วันที่แบบ YYYY-MM-DD */
+        const sdAddDays = (ymd, n) => {
+            const [y, m, d] = String(ymd).split('-').map(Number);
+            const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+            dt.setUTCDate(dt.getUTCDate() + n);
+            return dt.toISOString().slice(0, 10);
+        };
+        const sdFmtDate = (ymd, withYear) => {
+            const [y, m, d] = String(ymd).split('-').map(Number);
+            if (!y) return String(ymd || '');
+            const opt = withYear ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' };
+            return new Date(y, m - 1, d).toLocaleDateString(window.HaierI18n.locale(), opt);
+        };
+        const SD_PRESETS = [
+            { id: 'day', label: 'วันที่เลือก' },
+            { id: '7', label: '7 วัน' },
+            { id: '30', label: '30 วัน' },
+            { id: 'month', label: 'เดือนนี้' }
+        ];
+        const sdPresetRange = (preset, end) => {
+            if (preset === '7') return { start: sdAddDays(end, -6), end };
+            if (preset === '30') return { start: sdAddDays(end, -29), end };
+            if (preset === 'month') return { start: `${String(end).slice(0, 7)}-01`, end };
+            return { start: end, end };
+        };
+
+        /* Export CSV (มี BOM ให้ Excel อ่านภาษาไทยได้) */
+        const sdDownloadCsv = (filename, rows) => {
+            const esc = (v) => {
+                const s = v === null || v === undefined ? '' : String(v);
+                return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+            };
+            const csv = '﻿' + rows.map(r => r.map(esc).join(',')).join('\r\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        };
+
+        const SDModeToggle = ({ mode, setMode }) => (
+            <div className="flex bg-slate-50 p-1 rounded-xl border border-slate-200 print-hidden" data-html2canvas-ignore="true">
+                {[['bar', 'fa-chart-column', 'กราฟแท่ง'], ['line', 'fa-chart-line', 'กราฟเส้น']].map(([m, ic, l]) => (
+                    <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1.5 transition-all ${mode === m ? 'bg-white text-blue-600 shadow-sm border border-slate-200' : 'text-slate-400 hover:text-slate-600'}`}>
+                        <i className={`fa-solid ${ic}`}></i>{tr(l)}
+                    </button>
+                ))}
+            </div>
+        );
+
+        const SDExportBtn = ({ onClick }) => (
+            <button type="button" onClick={onClick} className="print-hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-all" data-html2canvas-ignore="true">
+                <i className="fa-solid fa-file-csv"></i>Export CSV
+            </button>
+        );
+
+        const SDHead = ({ icon, bg, fg, title, sub, right }) => (
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+                <div className="flex items-start gap-3 min-w-0">
+                    <span className={`w-9 h-9 rounded-xl ${bg} ${fg} flex items-center justify-center shadow-sm flex-shrink-0`}><i className={`fa-solid ${icon} text-sm`}></i></span>
+                    <div className="min-w-0">
+                        <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest leading-tight">{title}</h3>
+                        {sub && <div className="text-[11px] font-bold text-slate-400 mt-1">{sub}</div>}
+                    </div>
+                </div>
+                {right && <div className="flex flex-wrap items-center gap-2 flex-shrink-0">{right}</div>}
+            </div>
+        );
+
+        /* เส้นโค้ง smooth (Catmull-Rom -> Bezier) จำกัดไม่ให้เกินขอบกราฟ */
+        const sdSmoothPath = (pts, yLo, yHi) => {
+            if (pts.length < 2) return '';
+            const cl = (y) => Math.max(yLo, Math.min(yHi, y));
+            let d = `M${pts[0][0]},${pts[0][1]}`;
+            for (let i = 0; i < pts.length - 1; i++) {
+                const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+                const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = cl(p1[1] + (p2[1] - p0[1]) / 6);
+                const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = cl(p2[1] - (p3[1] - p1[1]) / 6);
+                d += ` C${c1x},${c1y} ${c2x},${c2y} ${p2[0]},${p2[1]}`;
+            }
+            return d;
+        };
+
+        /* กราฟแท่ง/เส้น: แท่งแสดงตัวเลขทุกแท่ง, เส้นเป็นแบบ smooth */
+        const SDChart = ({ mode, categories, series, yMax = 100, unit = '%', height = 260, gradId = 'sdg', area = false }) => {
+            /* วัดความกว้างจริงของกล่อง แล้ววาดกราฟเต็มความกว้าง ตัวอักษรไม่ถูกย่อ/ขยาย */
+            const boxRef = useRef(null);
+            const [boxW, setBoxW] = useState(0);
+            useEffect(() => {
+                const el = boxRef.current;
+                if (!el) return undefined;
+                const update = () => setBoxW(Math.floor(el.clientWidth));
+                update();
+                if (typeof ResizeObserver === 'undefined') {
+                    window.addEventListener('resize', update);
+                    return () => window.removeEventListener('resize', update);
+                }
+                const ro = new ResizeObserver(update);
+                ro.observe(el);
+                return () => ro.disconnect();
+            }, []);
+            if (categories.length === 0) return <div ref={boxRef} className="w-full"><p className="text-[12px] font-bold text-slate-400 py-10 text-center">{tr('ยังไม่มีข้อมูล')}</p></div>;
+            const n = categories.length;
+            const ns = Math.max(1, series.length);
+            const minW = mode === 'bar' ? 56 + n * (ns === 1 ? 12 : ns * 15 + 14) : 56 + n * 22;
+            const W = Math.max(boxW || 640, minW, 320);
+            const H = height, padL = 44, padR = 26, padT = mode === 'bar' ? 34 : 26, padB = 34;
+            const plotW = W - padL - padR, plotH = H - padT - padB;
+            const yOf = (v) => padT + plotH - (Math.min(v, yMax) / yMax) * plotH;
+            const xOf = (i) => padL + (i + 0.5) * (plotW / n);
+            const groupW = Math.min(150, (plotW / n) * 0.82);
+            const barW = groupW / ns;
+            const rotate = barW < 26;
+            const fmt = (v) => (Math.round(v * 10) / 10).toString();
+            const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => t * yMax);
+            const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(plotW / 64))));
+            const showPointLabels = series.length <= 2 && plotW / n >= 30;
+            return (
+                <div ref={boxRef} className="w-full overflow-x-auto hide-scrollbar">
+                    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img">
+                        <defs>
+                            {series.map((s, si) => (
+                                <linearGradient key={si} id={`${gradId}-${si}`} x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor={s.color} stopOpacity="0.28" />
+                                    <stop offset="100%" stopColor={s.color} stopOpacity="0" />
+                                </linearGradient>
+                            ))}
+                        </defs>
+                        {ticks.map((t, i) => (
+                            <g key={`t${i}`}>
+                                <line x1={padL} x2={W - padR} y1={yOf(t)} y2={yOf(t)} stroke="#e2e8f0" strokeWidth="1" strokeDasharray={i === 0 ? '0' : '4 4'} />
+                                <text x={padL - 8} y={yOf(t) + 3} fontSize="10" textAnchor="end" fill="#94a3b8" fontWeight="700">{fmt(t)}{unit}</text>
+                            </g>
+                        ))}
+                        {categories.map((c, i) => (i % labelEvery === 0 || (i === n - 1 && (n - 1) % labelEvery > labelEvery / 2)) ? (
+                            <text key={`c${i}`} x={xOf(i)} y={H - 10} fontSize="11" textAnchor="middle" fill="#475569" fontWeight="800">{c}</text>
+                        ) : null)}
+                        {mode === 'bar' && categories.flatMap((c, i) => series.map((s, si) => {
+                            const v = s.values[i];
+                            if (v === null || v === undefined) return null;
+                            const x = xOf(i) - groupW / 2 + si * barW + 1.5;
+                            const h = Math.max(0, (Math.min(v, yMax) / yMax) * plotH);
+                            const bw = Math.max(5, barW - 3);
+                            const cx = x + bw / 2, ty = padT + plotH - h - 4;
+                            return (
+                                <g key={`b${i}-${si}`}>
+                                    <rect x={x} y={padT + plotH - h} width={bw} height={Math.max(h, 1)} rx="3" fill={s.color}>
+                                        <title>{`${c} · ${tr(s.name)}: ${fmt(v)}${unit}`}</title>
+                                    </rect>
+                                    {(rotate && v === 0) ? null : rotate
+                                        ? <text x={cx} y={ty} fontSize="9" textAnchor="start" dominantBaseline="central" fill="#334155" fontWeight="800" transform={`rotate(-90 ${cx} ${ty})`}>{fmt(v)}</text>
+                                        : <text x={cx} y={ty} fontSize="10" textAnchor="middle" fill="#334155" fontWeight="800">{fmt(v)}</text>}
+                                </g>
+                            );
+                        }))}
+                        {mode === 'line' && series.map((s, si) => {
+                            const pts = [];
+                            s.values.forEach((v, i) => { if (v !== null && v !== undefined) pts.push([xOf(i), yOf(v)]); });
+                            const path = sdSmoothPath(pts, padT, padT + plotH);
+                            return (
+                                <g key={`l${si}`}>
+                                    {area && pts.length > 1 && <path d={`${path} L${pts[pts.length - 1][0]},${padT + plotH} L${pts[0][0]},${padT + plotH} Z`} fill={`url(#${gradId}-${si})`} />}
+                                    {pts.length > 1 && <path d={path} fill="none" stroke={s.color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />}
+                                    {s.values.map((v, i) => (v === null || v === undefined) ? null : (
+                                        <g key={`p${i}`}>
+                                            <circle cx={xOf(i)} cy={yOf(v)} r="4" fill="#ffffff" stroke={s.color} strokeWidth="2.5">
+                                                <title>{`${categories[i]} · ${tr(s.name)}: ${fmt(v)}${unit}`}</title>
+                                            </circle>
+                                            {showPointLabels && <text x={xOf(i)} y={yOf(v) - 10} fontSize="10" textAnchor="middle" fill="#334155" fontWeight="800">{fmt(v)}</text>}
+                                        </g>
+                                    ))}
+                                </g>
+                            );
+                        })}
+                    </svg>
+                </div>
+            );
+        };
+
+        const SDLegend = ({ series }) => (
+            <div className="flex flex-wrap gap-3 mt-3 justify-center">
+                {series.map(s => (
+                    <span key={s.name} className="inline-flex items-center gap-1.5 text-[11px] font-black text-slate-600">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: s.color }}></span>{tr(s.name)}
+                    </span>
+                ))}
+            </div>
+        );
+
         const SummaryDashboard = ({ filteredEmps: baseFilteredEmps, employees, rawDate, availableDates, activeShift, STATUS_LEGEND }) => {
             const [dashLine, setDashLine] = useState('ALL');
-            
-            const filteredEmps = useMemo(() => {
-                if (dashLine === 'ALL') return baseFilteredEmps;
-                const lineNum = dashLine.replace('LINE ', '').trim();
-                const regex = new RegExp(`(^|\\s|\\W)${lineNum}(\\s|\\W|$)`);
-                return baseFilteredEmps.filter(e => regex.test((e.line || '').toString().toUpperCase()));
-            }, [baseFilteredEmps, dashLine]);
+            const [stationMode, setStationMode] = useState('bar');
+            const [trendMode, setTrendMode] = useState('line');
+            const [resignMode, setResignMode] = useState('bar');
+            const [range, setRange] = useState(() => ({ preset: 'day', ...sdPresetRange('day', rawDate) }));
+            const [showNames, setShowNames] = useState(false);
 
-            const totalEmps = filteredEmps.length;
-            
-            const getHexColor = (bgClass) => {
-                const match = bgClass.match(/#([0-9a-fA-F]{6})/);
-                return match ? match[0] : '#cbd5e1';
+            useEffect(() => {
+                setRange(r => (r.preset === 'custom' ? r : { preset: r.preset, ...sdPresetRange(r.preset, rawDate) }));
+            }, [rawDate]);
+
+            const sortedDates = useMemo(() => Array.from(availableDates).sort(), [availableDates]);
+            const rStart = range.start <= range.end ? range.start : range.end;
+            const rEnd = range.start <= range.end ? range.end : range.start;
+            const rangeDates = useMemo(() => sortedDates.filter(d => d >= rStart && d <= rEnd), [sortedDates, rStart, rEnd]);
+            const multiDay = rangeDates.length > 1;
+            const unitTxt = multiDay ? 'คน-วัน' : 'คน';
+            const rangeText = rStart === rEnd ? sdFmtDate(rStart, true) : `${sdFmtDate(rStart, true)} – ${sdFmtDate(rEnd, true)}`;
+
+            const isEligible = (e, d) => {
+                if (e.isResignedFromNote) return false;
+                if (e.resignedDate && new Date(d) > new Date(e.resignedDate)) return false;
+                if (e.shift !== activeShift) return false;
+                return true;
             };
-            
-            let currentGradientPercent = 0;
-            const pieData = STATUS_LEGEND.map(legend => {
-                const count = filteredEmps.filter(e => (e.status || 'ไม่มีข้อมูล').includes(legend.label)).length;
-                const percent = totalEmps > 0 ? (count / totalEmps) * 100 : 0;
-                const hexColor = getHexColor(legend.bg);
-                const gradientString = `${hexColor} ${currentGradientPercent}% ${currentGradientPercent + percent}%`;
-                currentGradientPercent += percent;
-                return { ...legend, count, percent, hexColor, gradientString };
-            }).filter(d => d.count > 0);
 
-            const conicGradientStr = `conic-gradient(${pieData.map(d => d.gradientString).join(', ')})`;
-            
-            const sortedPie = [...pieData].sort((a,b) => b.count - a.count);
-            const topPie = sortedPie.length > 0 ? sortedPie[0] : null;
-            const secondPie = sortedPie.length > 1 ? sortedPie[1] : null;
+            /* ข้อมูลประจำตัวที่คำนวณครั้งเดียว (ไลน์ จุดงาน ตำแหน่งสำคัญ) */
+            const metaEmps = useMemo(() => employees.map(e => ({
+                ...e, _sdLine: sdLineKey(e), _sdSt: sdStationOf(e), _sdRoles: sdKeyRolesOf(e)
+            })), [employees]);
 
-            const ORIGINAL_LINES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11];
-            
-            const barData = ORIGINAL_LINES.map(lineNum => {
-                const regex = new RegExp(`(^|\\s|\\W)${lineNum}(\\s|\\W|$)`);
-                const lineEmps = baseFilteredEmps.filter(e => regex.test((e.line || '').toString().toUpperCase()));
-                const total = lineEmps.length;
-                const present = lineEmps.filter(e => e.status === 'มาปกติ' || e.status === 'สาย').length;
-                const percent = total > 0 ? (present/total)*100 : 0;
-                return { name: `Line ${lineNum}`, total, present, percent };
-            });
+            /* ถ้ามีการค้นหาชื่อ/รหัสจากด้านบน ให้ใช้เฉพาะคนที่ค้นเจอ */
+            const searchIds = useMemo(() => {
+                const atRaw = employees.filter(e => isEligible(e, rawDate)).length;
+                return baseFilteredEmps.length < atRaw ? new Set(baseFilteredEmps.map(e => String(e.id))) : null;
+            }, [employees, baseFilteredEmps, rawDate, activeShift]);
 
-            const validBars = barData.filter(b => b.total > 0);
-            const sortedBars = [...validBars].sort((a,b) => b.percent - a.percent);
-            const topBar = sortedBars.length > 0 ? sortedBars[0] : null;
-            const bottomBar = sortedBars.length > 0 ? sortedBars[sortedBars.length - 1] : null;
-
-            const sortedDates = Array.from(availableDates).sort((a,b) => new Date(a) - new Date(b));
-            const currentIdx = sortedDates.indexOf(rawDate);
-            const trendDates = currentIdx !== -1 
-                ? sortedDates.slice(Math.max(0, currentIdx - 6), currentIdx + 1)
-                : sortedDates.slice(-7);
-            
-            const lineNumFilter = dashLine.replace('LINE ', '').trim();
-            const lineRegex = new RegExp(`(^|\\s|\\W)${lineNumFilter}(\\s|\\W|$)`);
-            
-            const trendData = trendDates.map(date => {
-                const dayEmps = employees.filter(e => {
-                    if (e.isResignedFromNote) return false;
-                    if (e.resignedDate && new Date(date) > new Date(e.resignedDate)) return false;
-                    if (e.shift !== activeShift) return false;
-                    if (dashLine !== 'ALL' && !lineRegex.test((e.line || '').toString().toUpperCase())) return false;
-                    return true;
+            /* 1 แถว = พนักงาน 1 คน ใน 1 วัน ของช่วงวันที่ที่เลือก */
+            const records = useMemo(() => {
+                if (rangeDates.length === 0) {
+                    return (rStart === rawDate && rEnd === rawDate) ? baseFilteredEmps.map(e => ({ ...e, _sdDate: rawDate })) : [];
+                }
+                const pool = metaEmps.filter(e => !searchIds || searchIds.has(String(e.id)));
+                const out = [];
+                rangeDates.forEach(d => {
+                    pool.forEach(e => {
+                        if (isEligible(e, d)) out.push({ ...e, status: e.statusesByDate?.[d] || 'ไม่มีข้อมูล', _sdDate: d });
+                    });
                 });
-                const pres = dayEmps.filter(e => {
-                    const s = e.statusesByDate?.[date] || 'ไม่มีข้อมูล';
-                    return s === 'มาปกติ' || s === 'สาย'; 
-                }).length;
+                return out;
+            }, [metaEmps, searchIds, rangeDates, rStart, rEnd, rawDate, baseFilteredEmps, activeShift]);
 
-                const resigns = employees.filter(e => {
-                    if (e.shift !== activeShift) return false;
-                    if (dashLine !== 'ALL' && !lineRegex.test((e.line || '').toString().toUpperCase())) return false;
-                    return e.statusesByDate?.[date] === 'ลาออก' || e.resignedDate === date;
-                }).length;
+            const lineKeys = useMemo(() => {
+                const keys = Array.from(new Set(records.map(sdLineKey)));
+                return keys.sort((a, b) => {
+                    if (a === SD_NONE_LINE) return 1;
+                    if (b === SD_NONE_LINE) return -1;
+                    return Number(a) - Number(b);
+                });
+            }, [records]);
 
-                const tot = dayEmps.length;
-                const rate = tot > 0 ? (pres/tot)*100 : 0;
-                const displayDate = new Date(date).toLocaleDateString(window.HaierI18n.locale(), { day: 'numeric', month: 'short' });
-                return { date, displayDate, rate, present: pres, total: tot, resigns };
-            });
+            const selKey = dashLine === 'ALL' ? null : dashLine;
+            const scoped = useMemo(() => selKey === null ? records : records.filter(e => sdLineKey(e) === selKey), [records, selKey]);
+            const overall = useMemo(() => sdBreakdown(scoped), [scoped]);
+            const selectedLabel = selKey === null ? 'ทุกไลน์' : sdLineLabel(selKey);
 
-            const maxRate = 100;
-            const minRate = Math.max(0, Math.min(...trendData.map(d => d.rate)) - 10);
-            const getX = (index) => (index / (Math.max(1, trendData.length - 1))) * 180;
-            const getY = (val) => 100 - ((val - minRate) / (maxRate - minRate || 1)) * 100;
-            const polylinePoints = trendData.map((d, i) => `${getX(i)},${getY(d.rate)}`).join(' ');
-            const areaPoints = trendData.length > 0 ? `0,100 ${polylinePoints} 180,100` : '';
+            const lineData = useMemo(() => lineKeys.map(k => {
+                const list = records.filter(e => sdLineKey(e) === k);
+                const stations = {};
+                SD_STATIONS.forEach(st => { stations[st.id] = sdBreakdown(list.filter(e => sdStationOf(e) === st.id)); });
+                return { key: k, label: sdLineLabel(k), all: sdBreakdown(list), stations };
+            }), [lineKeys, records]);
 
-            const maxResign = Math.max(5, ...trendData.map(d => d.resigns));
-            const getResignY = (val) => 100 - (val / maxResign) * 80;
-            const resignPolylinePoints = trendData.map((d, i) => `${getX(i)},${getResignY(d.resigns)}`).join(' ');
-            const resignAreaPoints = trendData.length > 0 ? `0,100 ${resignPolylinePoints} 180,100` : '';
+            const grand = useMemo(() => {
+                const stations = {};
+                SD_STATIONS.forEach(st => { stations[st.id] = sdBreakdown(records.filter(e => sdStationOf(e) === st.id)); });
+                return { key: null, label: 'รวมทุกไลน์', all: sdBreakdown(records), stations };
+            }, [records]);
 
-            const validTrendData = trendData.filter(d => d.rate > 0);
-            const avgRate = validTrendData.length > 0 ? validTrendData.reduce((acc, curr) => acc + curr.rate, 0) / validTrendData.length : 0;
-            const latestRate = validTrendData.length > 0 ? validTrendData[validTrendData.length - 1].rate : 0;
-            const prevRate = validTrendData.length > 1 ? validTrendData[validTrendData.length - 2].rate : latestRate;
+            const shownStations = SD_STATIONS.filter(st => st.id !== 'none' || grand.stations.none.total > 0);
+            const stationSeries = useMemo(() => {
+                const list = shownStations.map(st => ({ name: st.name, color: SD_STATION_COLOR[st.id], values: lineData.map(l => l.stations[st.id].rate) }));
+                list.push({ name: 'รวมทั้งไลน์', color: '#0f172a', values: lineData.map(l => l.all.rate) });
+                return list;
+            }, [lineData, grand]);
+
+            const pieData = SD_STATUS_ORDER.map(s => ({
+                label: s, count: overall.counts[s], percent: overall.total > 0 ? (overall.counts[s] / overall.total) * 100 : 0, color: SD_STATUS_COLOR[s]
+            })).filter(d => d.count > 0);
+            let conicAcc = 0;
+            const conicGradientStr = pieData.length > 0
+                ? `conic-gradient(${pieData.map(d => { const from = conicAcc; conicAcc += d.percent; return `${d.color} ${from}% ${conicAcc}%`; }).join(', ')})`
+                : 'conic-gradient(#e2e8f0 0% 100%)';
+            const reasons = SD_NOT_CAME.map(s => ({ s, c: overall.counts[s] })).filter(x => x.c > 0).sort((a, b) => b.c - a.c);
+
+            /* ตารางไลน์: แสดงเฉพาะสถานะที่มีข้อมูล (มาปกติ/ขาดงาน แสดงเสมอ) */
+            const statusCols = SD_STATUS_ORDER.filter(s => s === 'มาปกติ' || s === 'ขาดงาน' || grand.all.counts[s] > 0);
+            const lineRows = [...lineData, grand];
+            const exportLines = () => {
+                const head = ['ไลน์', `ทั้งหมด (${unitTxt})`, 'มา', 'ไม่มา', 'อัตราเข้างาน %', ...statusCols,
+                    ...shownStations.flatMap(st => [`${st.name} มา`, `${st.name} ทั้งหมด`, `${st.name} %`])];
+                const rows = lineRows.map(l => [
+                    l.label, l.all.total, l.all.present, l.all.notCame, l.all.rate === null ? '' : l.all.rate.toFixed(1),
+                    ...statusCols.map(s => l.all.counts[s]),
+                    ...shownStations.flatMap(st => { const b = l.stations[st.id]; return [b.present, b.total, b.rate === null ? '' : b.rate.toFixed(1)]; })
+                ]);
+                sdDownloadCsv(`attendance_by_line_${rStart}_${rEnd}_${activeShift}.csv`, [
+                    [`ช่วงวันที่ ${rStart} ถึง ${rEnd}`, `กะ ${activeShift}`], head.map(h => tr(h)), ...rows
+                ]);
+            };
+
+            /* ตำแหน่งสำคัญที่ไม่มาทำงาน: แถว=ไลน์ คอลัมน์=ตำแหน่ง */
+            const keyRecords = useMemo(() => records.filter(e => sdKeyRolesOf(e).length > 0), [records]);
+            const keyRoles = useMemo(() => SD_KEY_ROLES.filter(r => keyRecords.some(e => sdKeyRolesOf(e).includes(r.id))), [keyRecords]);
+            const keyCell = (list, roleId) => {
+                const pick = roleId ? list.filter(e => sdKeyRolesOf(e).includes(roleId)) : list;
+                return sdBreakdown(pick);
+            };
+            const keyTable = useMemo(() => {
+                const rows = lineKeys.map(k => {
+                    const list = keyRecords.filter(e => sdLineKey(e) === k);
+                    return { key: k, label: sdLineLabel(k), cells: keyRoles.map(r => keyCell(list, r.id)), sum: keyCell(list, null) };
+                });
+                rows.push({ key: null, label: 'รวมทุกไลน์', cells: keyRoles.map(r => keyCell(keyRecords, r.id)), sum: keyCell(keyRecords, null) });
+                return rows;
+            }, [keyRecords, keyRoles, lineKeys]);
+            const exportKey = () => {
+                const head = ['ไลน์', ...keyRoles.flatMap(r => [`${r.label} ไม่มา`, `${r.label} มา`, `${r.label} ทั้งหมด`]), 'รวม ไม่มา', 'รวม มา', 'รวม ทั้งหมด'];
+                const rows = keyTable.map(r => [r.label, ...r.cells.flatMap(c => [c.notCame, c.present, c.total]), r.sum.notCame, r.sum.present, r.sum.total]);
+                sdDownloadCsv(`key_positions_absent_${rStart}_${rEnd}_${activeShift}.csv`, [
+                    [`ช่วงวันที่ ${rStart} ถึง ${rEnd}`, `กะ ${activeShift}`, `หน่วย ${unitTxt}`], head.map(h => tr(h)), ...rows
+                ]);
+            };
+            const keyAbsent = useMemo(() => scoped
+                .filter(e => sdKeyRolesOf(e).length > 0 && SD_NOT_CAME.includes(sdStatusOf(e)))
+                .sort((a, b) => String(b._sdDate).localeCompare(String(a._sdDate)) || sdLineKey(a).localeCompare(sdLineKey(b), undefined, { numeric: true })), [scoped]);
+
+            /* แนวโน้มตามช่วงวันที่ (ถ้าเลือกวันเดียว ใช้ 7 วันที่มีข้อมูลล่าสุดถึงวันนั้น) */
+            const trendFallback = rangeDates.length < 2;
+            const trendDates = useMemo(() => {
+                if (!trendFallback) return rangeDates;
+                const upto = sortedDates.filter(d => d <= rEnd);
+                return (upto.length ? upto : sortedDates).slice(-7);
+            }, [trendFallback, rangeDates, sortedDates, rEnd]);
+
+            const trendData = useMemo(() => {
+                const pool = metaEmps.filter(e => (!searchIds || searchIds.has(String(e.id))) && (selKey === null || sdLineKey(e) === selKey));
+                return trendDates.map(date => {
+                    const dayEmps = pool.filter(e => isEligible(e, date));
+                    const pres = dayEmps.filter(e => sdIsCame(e.statusesByDate?.[date] || 'ไม่มีข้อมูล')).length;
+                    const resigns = pool.filter(e => e.shift === activeShift && (e.statusesByDate?.[date] === 'ลาออก' || e.resignedDate === date)).length;
+                    const tot = dayEmps.length;
+                    return { date, displayDate: sdFmtDate(date), rate: tot > 0 ? (pres / tot) * 100 : 0, present: pres, total: tot, resigns };
+                });
+            }, [metaEmps, searchIds, selKey, trendDates, activeShift]);
+
+            const validTrend = trendData.filter(d => d.rate > 0);
+            const avgRate = validTrend.length > 0 ? validTrend.reduce((a, c) => a + c.rate, 0) / validTrend.length : 0;
+            const latestRate = validTrend.length > 0 ? validTrend[validTrend.length - 1].rate : 0;
+            const prevRate = validTrend.length > 1 ? validTrend[validTrend.length - 2].rate : latestRate;
             const trendDiff = latestRate - prevRate;
-            
+            const bestDay = validTrend.reduce((b, d) => (!b || d.rate > b.rate ? d : b), null);
+            const worstDay = validTrend.reduce((b, d) => (!b || d.rate < b.rate ? d : b), null);
             let trendText = "คงที่เมื่อเทียบกับวันทำงานก่อนหน้า";
             let trendColor = "text-slate-500";
             let trendIcon = "fa-minus text-slate-400";
-            if (trendDiff > 0) { 
-                trendText = `เพิ่มขึ้น ${trendDiff.toFixed(1)}% จากวันทำงานก่อนหน้า`; 
-                trendColor = "text-emerald-600"; 
-                trendIcon = "fa-arrow-trend-up text-emerald-500"; 
-            } else if (trendDiff < 0) { 
-                trendText = `ลดลง ${Math.abs(trendDiff).toFixed(1)}% จากวันทำงานก่อนหน้า`; 
-                trendColor = "text-rose-600"; 
-                trendIcon = "fa-arrow-trend-down text-rose-500"; 
+            if (trendDiff > 0) {
+                trendText = `เพิ่มขึ้น ${trendDiff.toFixed(1)}% จากวันทำงานก่อนหน้า`;
+                trendColor = "text-emerald-600";
+                trendIcon = "fa-arrow-trend-up text-emerald-500";
+            } else if (trendDiff < 0) {
+                trendText = `ลดลง ${Math.abs(trendDiff).toFixed(1)}% จากวันทำงานก่อนหน้า`;
+                trendColor = "text-rose-600";
+                trendIcon = "fa-arrow-trend-down text-rose-500";
             }
+            const maxResign = Math.max(4, Math.ceil(Math.max(0, ...trendData.map(d => d.resigns)) / 4) * 4);
+            const totalResign = trendData.reduce((a, c) => a + c.resigns, 0);
+            const trendRangeText = trendData.length ? `${sdFmtDate(trendData[0].date, true)} – ${sdFmtDate(trendData[trendData.length - 1].date, true)}` : '';
 
-            const totalResign7Days = trendData.reduce((acc, curr) => acc + curr.resigns, 0);
-            let resignTrendText = totalResign7Days > 0 
-                ? <>{tr("มีพนักงานลาออกรวม")} <span className="text-rose-600 font-black bg-white px-1.5 py-0.5 rounded shadow-sm">{totalResign7Days} {tr("คน")}</span> {tr("ในช่วง 7 วันที่ผ่านมา")}</> 
-                : "ไม่มีพนักงานลาออกในรอบ 7 วันที่ผ่านมา ถือเป็นสัญญาณที่ดี";
-
-            const sectionStats = useMemo(() => {
-                return SECTIONS.map(sec => {
-                    const secEmps = filteredEmps.filter(e => sec.keywords.some(k => (e.group || '').toLowerCase().includes(k) || (e.role || '').toLowerCase().includes(k)));
-                    
-                    const total = secEmps.length;
-                    const presentCount = secEmps.filter(e => e.status === 'มาปกติ' || e.status === 'สาย').length;
-                    const leaveCount = secEmps.filter(e => ['ลาป่วย', 'ลากิจ', 'ลาพักร้อน', 'ลาอื่นๆ'].includes(e.status)).length;
-                    const absentCount = secEmps.filter(e => e.status === 'ขาดงาน').length;
-
-                    return {
-                        ...sec,
-                        total,
-                        presentCount,
-                        leaveCount,
-                        absentCount,
-                        presentPercent: total > 0 ? ((presentCount / total) * 100).toFixed(0) : 0
-                    };
-                });
-            }, [filteredEmps]);
+            const cardCls = "bg-white border border-slate-100 p-5 md:p-6 rounded-3xl shadow-[0_4px_24px_rgb(0,0,0,0.04)] min-w-0";
+            const chip = (cls, txt) => <span className={`font-black px-2 py-0.5 rounded-md ml-1 ${cls}`}>{tr(txt)}</span>;
+            const th = "py-2.5 px-2 text-center whitespace-nowrap";
+            const td = "py-2.5 px-2 text-center whitespace-nowrap";
+            const setPreset = (p) => setRange({ preset: p, ...sdPresetRange(p, rawDate) });
 
             return (
-                <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 w-full mb-8">
-                    <div className="flex flex-col md:flex-row items-center justify-between mb-6 bg-white p-4 rounded-3xl border border-slate-100 shadow-sm gap-4 print-hidden">
-                        <div className="flex items-center gap-3 w-full md:w-auto justify-center md:justify-start">
-                            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-filter text-lg"></i></div>
-                            <div>
-                                <span className="text-[15px] font-black text-slate-800 uppercase tracking-widest block leading-tight">{tr("วิเคราะห์ข้อมูล")}</span>
-                                <span className="text-[11px] font-bold text-slate-400">{tr("เลือกดูสถิติแยกตามไลน์การผลิต")}</span>
-                            </div>
-                        </div>
-                        <div className="flex bg-slate-50 p-1.5 rounded-2xl border border-slate-200 overflow-x-auto hide-scrollbar w-full md:w-auto">
-                            {['ALL', 'LINE 1', 'LINE 2', 'LINE 3', 'LINE 4', 'LINE 5', 'LINE 6', 'LINE 7', 'LINE 8', 'LINE 9', 'LINE 11'].map(l => (
-                                <button key={l} onClick={()=>setDashLine(l)} className={`px-5 py-2 rounded-xl text-[12px] font-black transition-all whitespace-nowrap ${dashLine===l?'bg-white text-blue-600 shadow-md border border-slate-200':'text-slate-400 hover:bg-slate-200 hover:text-slate-600'}`}>{tr(l)}</button>
+                <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 w-full mb-8 space-y-5">
+                    {/* ตัวกรองแบบแถบเดียว ติดด้านบนเมื่อเลื่อนจอ */}
+                    <div className="xl:sticky xl:top-[72px] z-30 bg-white/90 backdrop-blur-md px-3 py-2 rounded-2xl border border-slate-200/70 shadow-sm print-hidden flex flex-wrap items-center gap-x-3 gap-y-2" data-html2canvas-ignore="true">
+                        <span className="flex items-center gap-1.5 text-[11px] font-black text-slate-500 uppercase tracking-wider"><i className="fa-solid fa-filter text-blue-500"></i>{tr("ไลน์")}</span>
+                        <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar max-w-full">
+                            {['ALL', ...lineKeys].map(k => (
+                                <button key={k} type="button" onClick={() => setDashLine(k)} className={`h-7 px-2.5 rounded-lg text-[11px] font-black whitespace-nowrap transition-colors ${dashLine === k ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}>{k === 'ALL' ? tr('ALL') : (k === SD_NONE_LINE ? tr(SD_NONE_LINE) : `L${k}`)}</button>
                             ))}
                         </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-                        <div className="bg-white border border-slate-100 p-6 md:p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 flex flex-col justify-between h-full">
-                            <div className="w-full">
-                                <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest mb-6 w-full text-left flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-chart-pie text-sm"></i></div> {tr("สัดส่วนสถานะการทำงาน")} </h3>
-                                <div className="relative w-48 h-48 md:w-56 md:h-56 flex-shrink-0 mx-auto">
-                                    <div className="w-full h-full rounded-full shadow-[inset_0_2px_15px_rgba(0,0,0,0.06)] transition-transform hover:scale-105 duration-500" style={{ background: conicGradientStr }}></div>
-                                    <div className="absolute inset-0 m-auto w-[120px] h-[120px] md:w-[140px] md:h-[140px] bg-white rounded-full flex items-center justify-center shadow-[0_4px_20px_rgba(0,0,0,0.08)] border-[5px] border-white/50 backdrop-blur-sm">
-                                        <div className="text-center">
-                                            <p className="text-[28px] md:text-[36px] font-black text-slate-800 leading-none">{totalEmps}</p>
-                                            <p className="text-[10px] md:text-[11px] font-black text-slate-400 mt-1 uppercase tracking-wider">{tr("พนักงานทั้งหมด")}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="w-full mt-10 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4 px-2">
-                                    {pieData.map((d, i) => (
-                                        <div key={i} className="flex items-center gap-2 text-[12px] font-bold text-slate-600 bg-slate-50/80 px-3 py-2.5 rounded-xl border border-slate-100/50 hover:bg-slate-100 transition-colors">
-                                            <div className="w-3 h-3 rounded-full shadow-sm flex-shrink-0" style={{ backgroundColor: d.hexColor }}></div>
-                                            <span className="w-full flex justify-between items-center whitespace-nowrap tracking-tight">
-                                                <span>{tr(d.label)} <span className="text-slate-400 ml-1">{''}</span></span> 
-                                                <span className="font-black text-slate-800 ml-1">{d.count} {tr("คน")} <span className="text-slate-400 text-[10px] ml-0.5 font-bold">({d.percent.toFixed(1)}%)</span></span>
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="w-full mt-8 bg-blue-50/50 rounded-2xl p-5 border border-blue-100/50 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-blue-500 opacity-5 rounded-bl-[100%] pointer-events-none"></div>
-                                <h4 className="text-[12px] font-black text-blue-800 uppercase flex items-center gap-1.5 mb-2.5">
-                                    <i className="fa-solid fa-lightbulb text-amber-500"></i> {tr("สรุปข้อมูล")} </h4>
-                                <p className="text-[13px] font-bold text-slate-600 leading-relaxed">
-                                    {topPie ? (
-                                        <>{tr("พนักงานส่วนใหญ่มีสถานะ")} <span className="text-slate-800 font-black px-1.5 py-0.5 bg-white rounded shadow-sm">{tr(topPie.label)}</span> {tr("นำเป็นอันดับหนึ่ง จำนวน")} {topPie.count} {tr("คน (")}{topPie.percent.toFixed(1)}%) {secondPie && <>{tr("ตามมาด้วยสถานะ")} <span className="text-slate-800 font-black px-1.5 py-0.5 bg-white rounded shadow-sm">{tr(secondPie.label)}</span> {tr("จำนวน")} {secondPie.count} {tr("คน (")}{secondPie.percent.toFixed(1)}%)</>}</>
-                                    ) : "ไม่มีข้อมูลสำหรับกะและวันที่เลือก"}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="bg-white border border-slate-100 p-6 md:p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 flex flex-col justify-between h-full">
-                            <div className="w-full flex-1 flex flex-col">
-                                <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest mb-6 w-full text-left flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-chart-column text-sm"></i></div> {tr("อัตราเข้างานแต่ละไลน์")} </h3>
-                                <div className="flex-1 flex items-end justify-around gap-2 mt-4 pb-6 border-b-2 border-slate-100 relative pt-8 min-h-[220px]">
-                                    <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-30 pb-6 pt-8">
-                                        <div className="border-t border-dashed border-slate-300 w-full"></div>
-                                        <div className="border-t border-dashed border-slate-300 w-full"></div>
-                                        <div className="border-t border-dashed border-slate-300 w-full"></div>
-                                    </div>
-                                    {barData.map((d, i) => (
-                                        <div key={i} className="flex flex-col items-center gap-3 relative z-10 w-full group">
-                                            <div className="text-[12px] font-black text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 bg-white px-3 py-1.5 rounded-xl shadow-lg border border-slate-100 whitespace-nowrap z-20">
-                                                <i className="fa-solid fa-users text-emerald-500 mr-1 text-[11px]"></i> {d.present} / {d.total} {tr("คน")} </div>
-                                            <div className="w-full max-w-[56px] h-48 bg-slate-50 rounded-[1rem] relative overflow-hidden flex items-end border border-slate-100">
-                                                <div className="w-full transition-all duration-1000 rounded-[1rem] bg-gradient-to-t from-emerald-500 to-teal-400 shadow-[0_-5px_15px_rgba(16,185,129,0.2)]" style={{ height: `${d.percent}%` }}></div>
-                                            </div>
-                                            <span className="text-[12px] font-black text-slate-500 uppercase mt-3">{tr(d.name)}</span>
-                                            <span className="text-[12px] font-black text-emerald-600 bg-emerald-50/50 shadow-sm border border-emerald-100/50 px-3 py-1 rounded-lg">{d.percent.toFixed(0)}%</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="w-full mt-8 bg-emerald-50/50 rounded-2xl p-5 border border-emerald-100/50 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-emerald-500 opacity-5 rounded-bl-[100%] pointer-events-none"></div>
-                                <h4 className="text-[12px] font-black text-emerald-800 uppercase flex items-center gap-1.5 mb-2.5">
-                                    <i className="fa-solid fa-ranking-star text-amber-500"></i> {tr("สรุปข้อมูลการเข้างาน")} </h4>
-                                <p className="text-[13px] font-bold text-slate-600 leading-relaxed">
-                                    {topBar && bottomBar ? (
-                                        <>{tr("ไลน์ที่มีอัตราการมาทำงาน")} <span className="text-emerald-600 font-black">{tr("สูงสุด")}</span> {tr("คือ")} <span className="text-slate-800 font-black px-1.5 py-0.5 bg-white rounded shadow-sm">{tr(topBar.name)}</span> ({topBar.percent.toFixed(0)}{tr("%) และ")} <span className="text-rose-500 font-black">{tr("ต่ำสุด")}</span> {tr("คือ")} <span className="text-slate-800 font-black px-1.5 py-0.5 bg-white rounded shadow-sm">{tr(bottomBar.name)}</span> ({bottomBar.percent.toFixed(0)}%)</>
-                                    ) : "ยังไม่มีข้อมูลบุคลากรในไลน์การผลิต"}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="w-full mb-8 bg-white border border-slate-100 p-6 md:p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300">
-                        <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest mb-6 w-full text-left flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-layer-group text-sm"></i></div> {tr("สรุปสถานะแยกตามจุดการผลิต")} </h3>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6">
-                            {sectionStats.map((sec) => (
-                                <div key={sec.id} className="bg-slate-50/70 border border-slate-100 p-5 rounded-2xl relative overflow-hidden group hover:bg-white hover:shadow-lg transition-all duration-300">
-                                    <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-bl from-purple-100 to-transparent opacity-50 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
-                                    <div className="flex justify-between items-start mb-4 relative z-10">
-                                        <div>
-                                            <h4 className="text-[16px] font-black text-slate-800 leading-tight">{tr(sec.name)}</h4>
-                                            <p className="text-[10px] font-bold text-slate-400 tracking-wide uppercase mt-0.5">{''}</p>
-                                        </div>
-                                        <div className="bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-sm text-center min-w-[48px]">
-                                            <span className="block text-[15px] font-black text-slate-700 leading-none">{sec.total}</span>
-                                            <span className="block text-[8px] font-bold text-slate-400 mt-1 uppercase">{tr("ทั้งหมด")}</span>
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="mb-5 relative z-10">
-                                        <div className="flex justify-between text-[11px] font-black mb-1.5">
-                                            <span className="text-slate-500 uppercase tracking-wide">{tr("อัตราเข้างาน")}</span>
-                                            <span className="text-emerald-600">{sec.presentPercent}%</span>
-                                        </div>
-                                        <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                                            <div className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 rounded-full transition-all duration-1000" style={{ width: `${sec.presentPercent}%` }}></div>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-3 gap-2 text-center border-t border-slate-200/80 pt-4 relative z-10">
-                                        <div className="bg-white rounded-xl py-2 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100">
-                                            <span className="block text-[16px] font-black text-emerald-500 leading-none">{sec.presentCount}</span>
-                                            <span className="block text-[9px] font-bold text-slate-400 mt-1">{tr("มา/สาย")}</span>
-                                        </div>
-                                        <div className="bg-white rounded-xl py-2 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100">
-                                            <span className="block text-[16px] font-black text-amber-500 leading-none">{sec.leaveCount}</span>
-                                            <span className="block text-[9px] font-bold text-slate-400 mt-1">{tr("ลา")}</span>
-                                        </div>
-                                        <div className="bg-white rounded-xl py-2 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100">
-                                            <span className="block text-[16px] font-black text-rose-500 leading-none">{sec.absentCount}</span>
-                                            <span className="block text-[9px] font-bold text-slate-400 mt-1">{tr("ขาดงาน")}</span>
-                                        </div>
-                                    </div>
-                                </div>
+                        <span className="hidden xl:block w-px h-6 bg-slate-200"></span>
+                        <span className="flex items-center gap-1.5 text-[11px] font-black text-slate-500 uppercase tracking-wider"><i className="fa-regular fa-calendar text-blue-500"></i>{tr("ช่วงวันที่")}</span>
+                        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                            {SD_PRESETS.map(p => (
+                                <button key={p.id} type="button" onClick={() => setPreset(p.id)} className={`h-6 px-2.5 rounded-md text-[11px] font-black whitespace-nowrap transition-colors ${range.preset === p.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{tr(p.label)}</button>
                             ))}
                         </div>
+                        <div className="flex items-center gap-1.5">
+                            <input type="date" value={range.start} min={sortedDates[0]} max={sortedDates[sortedDates.length - 1]} onChange={(ev) => ev.target.value && setRange(r => ({ ...r, preset: 'custom', start: ev.target.value }))} className="h-7 px-2 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 bg-white" />
+                            <span className="text-[11px] font-black text-slate-400">–</span>
+                            <input type="date" value={range.end} min={sortedDates[0]} max={sortedDates[sortedDates.length - 1]} onChange={(ev) => ev.target.value && setRange(r => ({ ...r, preset: 'custom', end: ev.target.value }))} className="h-7 px-2 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 bg-white" />
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-400 ml-auto whitespace-nowrap">{tr("มีข้อมูล")} <span className="font-black text-slate-700">{rangeDates.length}</span> {tr("วัน")}{multiDay ? <> · {tr("นับเป็นคน-วัน")}</> : null} · <span className="font-black text-orange-500">{tr(activeShift)}</span></span>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        <div className="bg-white border border-slate-100 p-6 md:p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 flex flex-col justify-between h-full">
-                            <div className="w-full flex-1 flex flex-col">
-                                <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest mb-1 w-full text-left flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-chart-area text-sm"></i></div> {tr("แนวโน้ม 7 วันย้อนหลัง")} </h3>
-                                <p className="text-[11px] font-bold text-slate-400 mb-6 tracking-wide ml-11">{tr("อัตราการมาทำงาน (%) อ้างอิงเฉพาะกะ")} <span className="font-black text-orange-500 bg-orange-50 px-2 py-0.5 rounded-md ml-1">{tr(activeShift)}</span> {tr("ไลน์")} <span className="font-black text-blue-500 bg-blue-50 px-2 py-0.5 rounded-md ml-1">{tr(dashLine)}</span></p>
-                                
-                                <div className="flex-1 w-full relative mt-4 h-[180px]">
-                                    <svg viewBox="-10 -15 200 145" className="w-full h-full overflow-visible">
-                                        <defs>
-                                            <linearGradient id="trendGradient" x1="0" x2="0" y1="0" y2="1">
-                                                <stop offset="0%" stopColor="#f97316" stopOpacity="0.3"/>
-                                                <stop offset="100%" stopColor="#f97316" stopOpacity="0.0"/>
-                                            </linearGradient>
-                                        </defs>
-                                        <line x1="0" y1="0" x2="180" y2="0" stroke="#cbd5e1" strokeDasharray="3" strokeWidth="0.5" />
-                                        <line x1="0" y1="50" x2="180" y2="50" stroke="#cbd5e1" strokeDasharray="3" strokeWidth="0.5" />
-                                        <line x1="0" y1="100" x2="180" y2="100" stroke="#94a3b8" strokeWidth="1" />
-                                        
-                                        {areaPoints && <polygon points={areaPoints} fill="url(#trendGradient)" />}
-                                        <polyline fill="none" stroke="#f97316" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={polylinePoints} style={{ filter: 'drop-shadow(0px 4px 6px rgba(249, 115, 22, 0.2))' }} />
-                                        
-                                        {trendData.map((d, i) => (
-                                            <g key={i} className="group cursor-pointer">
-                                                <circle cx={getX(i)} cy={getY(d.rate)} r="4" fill="#ffffff" stroke="#f97316" strokeWidth="2.5" className="transition-all duration-300 group-hover:r-[6px] shadow-xl" />
-                                                <rect x={getX(i)-16} y={getY(d.rate)-24} width="32" height="18" rx="4" fill="#0f172a" className="opacity-0 group-hover:opacity-100 transition-opacity shadow-lg" />
-                                                <text x={getX(i)} y={getY(d.rate) - 15} fontSize="5.5" textAnchor="middle" fill="#0f172a" className="opacity-100 group-hover:fill-white transition-colors" fontWeight="900">{d.rate.toFixed(1)}%</text>
-                                                <text x={getX(i)} y={getY(d.rate) - 8} fontSize="4" textAnchor="middle" fill="#64748b" className="opacity-100 group-hover:fill-slate-300 transition-colors" fontWeight="bold">({d.present}/{d.total})</text>
-                                                <text x={getX(i)} y="120" fontSize="5" textAnchor="middle" fill="#64748b" fontWeight="bold">{d.displayDate}</text>
-                                            </g>
-                                        ))}
-                                    </svg>
+                    {/* ตัวเลขสรุป */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                        {[
+                            { icon: 'fa-users', fg: 'text-slate-600', bg: 'bg-slate-100', label: multiDay ? 'คน-วันทั้งหมด' : 'พนักงานทั้งหมด', value: overall.total, sub: `${tr(selectedLabel)} · ${rangeText}` },
+                            { icon: 'fa-user-check', fg: 'text-emerald-600', bg: 'bg-emerald-50', label: 'มาทำงาน', value: overall.present, sub: `${tr('มาปกติ')} ${overall.counts['มาปกติ']} · ${tr('สาย')} ${overall.counts['สาย']}` },
+                            { icon: 'fa-user-xmark', fg: 'text-rose-600', bg: 'bg-rose-50', label: 'ไม่มาทำงาน', value: overall.notCame, sub: reasons.length ? `${tr('สาเหตุหลัก')} ${tr(reasons[0].s)} ${reasons[0].c}` : '–' },
+                            { icon: 'fa-percent', fg: 'text-blue-600', bg: 'bg-blue-50', label: 'อัตราเข้างาน', value: sdRateText(overall.rate), sub: `${tr('ไม่มีข้อมูล')} ${overall.counts['ไม่มีข้อมูล']}` },
+                            { icon: 'fa-star', fg: 'text-amber-600', bg: 'bg-amber-50', label: 'ตำแหน่งสำคัญไม่มา', value: keyAbsent.length, sub: tr(unitTxt) }
+                        ].map(k => (
+                            <div key={k.label} className="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] px-4 py-3 flex items-center gap-3 min-w-0">
+                                <span className={`w-10 h-10 rounded-xl ${k.bg} ${k.fg} flex items-center justify-center flex-shrink-0`}><i className={`fa-solid ${k.icon}`}></i></span>
+                                <div className="min-w-0">
+                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider truncate">{tr(k.label)}</p>
+                                    <p className={`text-[22px] font-black leading-tight ${k.fg}`}>{k.value}</p>
+                                    <p className="text-[10px] font-bold text-slate-400 truncate">{k.sub}</p>
                                 </div>
                             </div>
-                            <div className="w-full mt-8 bg-orange-50/50 rounded-2xl p-5 border border-orange-100/50 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-orange-500 opacity-5 rounded-bl-[100%] pointer-events-none"></div>
-                                <h4 className="text-[12px] font-black text-orange-800 uppercase flex items-center gap-1.5 mb-2.5">
-                                    <i className="fa-solid fa-chart-line text-amber-500"></i> {tr("สรุปแนวโน้ม")} </h4>
-                                <p className="text-[13px] font-bold text-slate-600 leading-relaxed"> {tr("อัตราเฉลี่ย 7 วันล่าสุดอยู่ที่")} <span className="text-slate-800 font-black bg-white px-1.5 py-0.5 rounded shadow-sm">{avgRate.toFixed(1)}%</span> {tr("โดยวันนี้มีแนวโน้ม")} <span className={`font-black ${trendColor}`}><i className={`fa-solid ${trendIcon} mr-1`}></i>{trendText}</span>
-                                </p>
-                            </div>
-                        </div>
+                        ))}
+                    </div>
 
-                        <div className="bg-white border border-slate-100 p-6 md:p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 flex flex-col justify-between h-full">
-                            <div className="w-full flex-1 flex flex-col">
-                                <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest mb-1 w-full text-left flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shadow-sm"><i className="fa-solid fa-user-xmark text-sm"></i></div> {tr("แนวโน้มคนลาออก")} </h3>
-                                <p className="text-[11px] font-bold text-slate-400 mb-6 tracking-wide ml-11">{tr("จำนวน (คน) อ้างอิงเฉพาะกะ")} <span className="font-black text-rose-500 bg-rose-50 px-2 py-0.5 rounded-md ml-1">{tr(activeShift)}</span> {tr("ไลน์")} <span className="font-black text-blue-500 bg-blue-50 px-2 py-0.5 rounded-md ml-1">{tr(dashLine)}</span></p>
-                                
-                                <div className="flex-1 w-full relative mt-4 h-[180px]">
-                                    <svg viewBox="-10 -15 200 145" className="w-full h-full overflow-visible">
-                                        <defs>
-                                            <linearGradient id="resignGradient" x1="0" x2="0" y1="0" y2="1">
-                                                <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.3"/>
-                                                <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0"/>
-                                            </linearGradient>
-                                        </defs>
-                                        <line x1="0" y1="0" x2="180" y2="0" stroke="#cbd5e1" strokeDasharray="3" strokeWidth="0.5" />
-                                        <line x1="0" y1="50" x2="180" y2="50" stroke="#cbd5e1" strokeDasharray="3" strokeWidth="0.5" />
-                                        <line x1="0" y1="100" x2="180" y2="100" stroke="#94a3b8" strokeWidth="1" />
-                                        
-                                        {resignAreaPoints && <polygon points={resignAreaPoints} fill="url(#resignGradient)" />}
-                                        <polyline fill="none" stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={resignPolylinePoints} style={{ filter: 'drop-shadow(0px 4px 6px rgba(244, 63, 94, 0.2))' }} />
-                                        
-                                        {trendData.map((d, i) => (
-                                            <g key={i} className="group cursor-pointer">
-                                                <circle cx={getX(i)} cy={getResignY(d.resigns)} r="4" fill="#ffffff" stroke="#f43f5e" strokeWidth="2.5" className="transition-all duration-300 group-hover:r-[6px] shadow-xl" />
-                                                <rect x={getX(i)-14} y={getResignY(d.resigns)-22} width="28" height="14" rx="4" fill="#0f172a" className="opacity-0 group-hover:opacity-100 transition-opacity shadow-lg" />
-                                                <text x={getX(i)} y={getResignY(d.resigns) - 12} fontSize="5.5" textAnchor="middle" fill="#0f172a" className="opacity-100 group-hover:fill-white transition-colors" fontWeight="900">{d.resigns}</text>
-                                                <text x={getX(i)} y="120" fontSize="5" textAnchor="middle" fill="#64748b" fontWeight="bold">{d.displayDate}</text>
-                                            </g>
-                                        ))}
-                                    </svg>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                    {/* 1. สัดส่วนการมาทำงาน */}
+                    <div className={`${cardCls} xl:col-span-4 flex flex-col`}>
+                        <SDHead icon="fa-chart-pie" bg="bg-blue-50" fg="text-blue-500" title={tr("สัดส่วนการมาทำงาน")}
+                            sub={<>{chip('text-blue-500 bg-blue-50', selectedLabel)}{chip('text-slate-600 bg-slate-100', rangeText)}</>} />
+                        <div className="flex flex-col sm:flex-row xl:flex-col 2xl:flex-row items-center justify-center gap-6 flex-1">
+                            <div className="relative w-44 h-44 flex-shrink-0">
+                                <div className="w-full h-full rounded-full" style={{ background: conicGradientStr }}></div>
+                                <div className="absolute inset-0 m-auto w-[112px] h-[112px] bg-white rounded-full flex flex-col items-center justify-center shadow-inner">
+                                    <p className="text-[26px] font-black text-emerald-600 leading-none">{sdRateText(overall.rate)}</p>
+                                    <p className="text-[10px] font-black text-slate-400 mt-1">{tr("อัตราเข้างาน")}</p>
                                 </div>
                             </div>
-                            <div className="w-full mt-8 bg-rose-50/50 rounded-2xl p-5 border border-rose-100/50 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-rose-500 opacity-5 rounded-bl-[100%] pointer-events-none"></div>
-                                <h4 className="text-[12px] font-black text-rose-800 uppercase flex items-center gap-1.5 mb-2.5">
-                                    <i className="fa-solid fa-user-minus text-amber-500"></i> {tr("สรุปข้อมูลลาออก")} </h4>
-                                <p className="text-[13px] font-bold text-slate-600 leading-relaxed">
-                                    {resignTrendText}
-                                </p>
+                            <div className="w-full max-w-[300px] space-y-1.5">
+                                {pieData.map(d => (
+                                    <div key={d.label} className="flex items-center gap-2 text-[12px] font-bold text-slate-600">
+                                        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: d.color }}></span>
+                                        <span className="flex-1 truncate">{tr(d.label)}</span>
+                                        <span className="font-black text-slate-800">{d.count}</span>
+                                        <span className="w-12 text-right text-[10px] text-slate-400">{d.percent.toFixed(1)}%</span>
+                                    </div>
+                                ))}
                             </div>
                         </div>
+                        <p className="mt-4 text-[12px] font-bold text-slate-500 leading-relaxed bg-blue-50/60 rounded-xl px-3 py-2 border border-blue-100/60">
+                            <i className="fa-solid fa-lightbulb text-amber-500 mr-1"></i>
+                            {overall.total > 0 ? (
+                                <>{tr("จาก")} {overall.total} {tr(unitTxt)} {tr("มา")} <span className="font-black text-slate-800">{overall.present}</span> {tr("ไม่มา")} <span className="font-black text-slate-800">{overall.notCame}</span>
+                                    {reasons.length > 0 ? <> · {tr("สาเหตุหลัก")} <span className="font-black text-slate-800">{tr(reasons[0].s)}</span> {reasons[0].c}</> : null}</>
+                            ) : tr("ไม่มีข้อมูลสำหรับกะและช่วงวันที่เลือก")}
+                        </p>
+                    </div>
+                    {/* 4. แนวโน้มตามช่วงวันที่ */}
+                    <div className={`${cardCls} xl:col-span-8`}>
+                        <SDHead icon="fa-chart-area" bg="bg-orange-50" fg="text-orange-500" title={tr("แนวโน้มอัตราการมาทำงาน")}
+                            sub={<>{tr("อัตราการมาทำงาน (%) รายวัน")}{chip('text-slate-600 bg-slate-100', trendRangeText)}{chip('text-orange-500 bg-orange-50', activeShift)}{chip('text-blue-500 bg-blue-50', selectedLabel)}</>}
+                            right={<SDModeToggle mode={trendMode} setMode={setTrendMode} />} />
+                        {trendFallback && <p className="text-[11px] font-bold text-amber-600 -mt-2 mb-3">{tr("เลือกไว้วันเดียว จึงแสดง 7 วันที่มีข้อมูลล่าสุด เลือกช่วงวันที่ด้านบนเพื่อดูแนวโน้มช่วงอื่น")}</p>}
+                        <SDChart mode={trendMode} categories={trendData.map(d => d.displayDate)} series={[{ name: 'อัตราเข้างาน', color: '#f97316', values: trendData.map(d => d.rate) }]} yMax={100} unit="%" height={260} gradId="sd-tr" area />
+                        <div className="mt-5 grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <div className="bg-orange-50/60 rounded-2xl p-4 border border-orange-100/60 md:col-span-2">
+                                <p className="text-[13px] font-bold text-slate-600 leading-relaxed">{tr("อัตราเฉลี่ยช่วงนี้")} <span className="text-slate-800 font-black bg-white px-1.5 py-0.5 rounded shadow-sm">{avgRate.toFixed(1)}%</span> {tr("วันล่าสุด")} <span className={`font-black ${trendColor}`}><i className={`fa-solid ${trendIcon} mr-1`}></i>{tr(trendText)}</span></p>
+                            </div>
+                            <div className="bg-emerald-50/60 rounded-2xl p-4 border border-emerald-100/60">
+                                <p className="text-[10px] font-black text-emerald-700 uppercase">{tr("สูงสุด")}</p>
+                                <p className="text-[15px] font-black text-slate-800">{bestDay ? `${bestDay.rate.toFixed(1)}%` : '–'} <span className="text-[11px] font-bold text-slate-400">{bestDay ? sdFmtDate(bestDay.date) : ''}</span></p>
+                            </div>
+                            <div className="bg-rose-50/60 rounded-2xl p-4 border border-rose-100/60">
+                                <p className="text-[10px] font-black text-rose-700 uppercase">{tr("ต่ำสุด")}</p>
+                                <p className="text-[15px] font-black text-slate-800">{worstDay ? `${worstDay.rate.toFixed(1)}%` : '–'} <span className="text-[11px] font-bold text-slate-400">{worstDay ? sdFmtDate(worstDay.date) : ''}</span></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    </div>
+
+                    {/* 2. อัตราเข้างานแต่ละไลน์ตามจุดงาน: กราฟ + ตาราง */}
+                    <div className={cardCls}>
+                        <SDHead icon="fa-chart-column" bg="bg-emerald-50" fg="text-emerald-500" title={tr("อัตราเข้างานแต่ละไลน์ตามจุดงาน")}
+                            sub={<>{tr("อัตราเข้างาน (%)")}{chip('text-slate-600 bg-slate-100', rangeText)}</>}
+                            right={<SDModeToggle mode={stationMode} setMode={setStationMode} />} />
+                        <SDChart mode={stationMode} categories={lineData.map(l => tr(l.label))} series={stationSeries} yMax={100} unit="%" height={300} gradId="sd-st" />
+                        <SDLegend series={stationSeries} />
+
+                        <div className="mt-8 pt-6 border-t border-slate-100">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                                <p className="text-[12px] font-black text-slate-700">{tr("ตารางสรุปรายไลน์")} <span className="text-slate-400 font-bold">· {tr("กดที่แถวเพื่อเลือกไลน์")} · {tr("หน่วย")} {tr(unitTxt)}</span></p>
+                                <SDExportBtn onClick={exportLines} />
+                            </div>
+                            <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table className="w-full text-[12px]">
+                                    <thead className="bg-slate-50">
+                                        <tr className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                            <th className="py-2.5 px-3 text-left sticky left-0 bg-slate-50 z-10">{tr("ไลน์")}</th>
+                                            <th className={th}>{tr("ทั้งหมด")}</th>
+                                            <th className={th}>{tr("มา")}</th>
+                                            <th className={th}>{tr("ไม่มา")}</th>
+                                            <th className={th}>{tr("อัตรา")}</th>
+                                            {statusCols.map(s => (
+                                                <th key={s} className={th}><span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: SD_STATUS_COLOR[s] }}></span>{tr(s)}</span></th>
+                                            ))}
+                                            {shownStations.map(st => (
+                                                <th key={st.id} className={`${th} border-l border-slate-200`}><span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: SD_STATION_COLOR[st.id] }}></span>{tr(st.name)}</span></th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {lineRows.map(l => {
+                                            const isTotal = l.key === null;
+                                            const sel = isTotal ? selKey === null : selKey === l.key;
+                                            const rateCls = l.all.rate === null ? 'text-slate-300' : l.all.rate >= 95 ? 'text-emerald-600' : l.all.rate >= 85 ? 'text-amber-600' : 'text-rose-600';
+                                            return (
+                                                <tr key={l.label} onClick={() => setDashLine(isTotal ? 'ALL' : l.key)} className={`cursor-pointer border-t border-slate-100 transition-colors ${isTotal ? 'bg-slate-50 font-black' : 'hover:bg-blue-50/40'} ${sel ? 'bg-blue-50/70' : ''}`}>
+                                                    <td className={`py-2.5 px-3 text-left font-black whitespace-nowrap sticky left-0 z-10 ${sel ? 'bg-blue-50 text-blue-700' : isTotal ? 'bg-slate-50 text-slate-800' : 'bg-white text-slate-700'}`}>{tr(l.label)}</td>
+                                                    <td className={`${td} font-black text-slate-800`}>{l.all.total}</td>
+                                                    <td className={`${td} font-black text-emerald-600`}>{l.all.present}</td>
+                                                    <td className={`${td} font-black ${l.all.notCame > 0 ? 'text-rose-600' : 'text-slate-300'}`}>{l.all.notCame}</td>
+                                                    <td className={`${td} font-black ${rateCls}`}>{sdRateText(l.all.rate)}</td>
+                                                    {statusCols.map(s => <td key={s} className={`${td} font-bold ${l.all.counts[s] > 0 ? 'text-slate-700' : 'text-slate-300'}`}>{l.all.counts[s]}</td>)}
+                                                    {shownStations.map(st => {
+                                                        const b = l.stations[st.id];
+                                                        return (
+                                                            <td key={st.id} className={`${td} border-l border-slate-100`}>
+                                                                {b.total === 0 ? <span className="text-slate-300 font-black">–</span> : (
+                                                                    <span className="inline-flex flex-col items-center leading-tight">
+                                                                        <span className="font-black text-slate-800">{sdRateText(b.rate)}</span>
+                                                                        <span className="text-[10px] font-bold text-slate-400">{b.present}/{b.total}</span>
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className="text-[10px] font-bold text-slate-400 mt-2">{tr("ไม่มา = ลาป่วย + ลากิจ + ลาพักร้อน + ลาอื่นๆ + ขาดงาน · ช่องจุดงานคือ อัตรา และ มา/ทั้งหมด")}</p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                    {/* 3. ตำแหน่งสำคัญที่ไม่มาทำงาน: ตาราง ไลน์ x ตำแหน่ง */}
+                    <div className={`${cardCls} xl:col-span-8`}>
+                        <SDHead icon="fa-star" bg="bg-amber-50" fg="text-amber-500" title={tr("ตำแหน่งสำคัญที่ไม่มาทำงาน")}
+                            sub={<>{tr("ตัวเลขใหญ่ = ไม่มา · ตัวเล็ก = มา/ทั้งหมด")} · {tr("หน่วย")} {tr(unitTxt)}{chip('text-slate-600 bg-slate-100', rangeText)}</>}
+                            right={keyRoles.length > 0 ? <SDExportBtn onClick={exportKey} /> : null} />
+                        {keyRoles.length === 0 ? (
+                            <p className="text-[12px] font-bold text-slate-400 py-6 text-center">{tr("ไม่พบตำแหน่งสำคัญในข้อมูล")}</p>
+                        ) : (
+                            <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table className="w-full text-[12px]">
+                                    <thead className="bg-slate-50">
+                                        <tr className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                            <th className="py-2.5 px-3 text-left sticky left-0 bg-slate-50 z-10">{tr("ไลน์")}</th>
+                                            {keyRoles.map(r => <th key={r.id} className={th}>{tr(r.label)}</th>)}
+                                            <th className={`${th} border-l border-slate-200 bg-amber-50/60`}>{tr("รวม")}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {keyTable.map(r => {
+                                            const isTotal = r.key === null;
+                                            const cell = (b) => b.total === 0 ? <span className="text-slate-300 font-black">–</span> : (
+                                                <span className="inline-flex flex-col items-center leading-tight">
+                                                    <span className={`text-[14px] font-black px-2 rounded-lg ${b.notCame > 0 ? 'text-rose-600 bg-rose-50' : 'text-emerald-600'}`}>{b.notCame}</span>
+                                                    <span className="text-[10px] font-bold text-slate-400 mt-0.5">{b.present}/{b.total}</span>
+                                                </span>
+                                            );
+                                            return (
+                                                <tr key={r.label} onClick={() => setDashLine(isTotal ? 'ALL' : r.key)} className={`cursor-pointer border-t border-slate-100 ${isTotal ? 'bg-slate-50' : 'hover:bg-amber-50/30'}`}>
+                                                    <td className={`py-2.5 px-3 text-left font-black whitespace-nowrap sticky left-0 z-10 ${isTotal ? 'bg-slate-50 text-slate-800' : 'bg-white text-slate-700'}`}>{tr(r.label)}</td>
+                                                    {r.cells.map((c, i) => <td key={i} className={td}>{cell(c)}</td>)}
+                                                    <td className={`${td} border-l border-slate-200 bg-amber-50/40`}>{cell(r.sum)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        <p className="text-[10px] font-bold text-slate-400 mt-2">{tr("คนเดียวอาจอยู่ได้หลายตำแหน่ง ช่องรวมนับคนละครั้ง จึงอาจน้อยกว่าผลบวกของแต่ละช่อง")}</p>
+
+                        {keyRoles.length > 0 && (
+                            <div className="mt-5">
+                                <button type="button" onClick={() => setShowNames(v => !v)} className="print-hidden text-[12px] font-black text-blue-600 hover:text-blue-700 flex items-center gap-2">
+                                    <i className={`fa-solid ${showNames ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
+                                    {tr("รายชื่อตำแหน่งสำคัญที่ไม่มาทำงาน")} · {tr(selectedLabel)} ({keyAbsent.length})
+                                </button>
+                                {showNames && (keyAbsent.length === 0 ? (
+                                    <p className="text-[12px] font-bold text-emerald-600 mt-3">{tr("ตำแหน่งสำคัญทุกคนมาทำงาน")}</p>
+                                ) : (
+                                    <div className="overflow-x-auto rounded-2xl border border-slate-100 mt-3 max-h-[420px] overflow-y-auto">
+                                        <table className="w-full text-[12px]">
+                                            <thead className="bg-slate-50 sticky top-0">
+                                                <tr className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                                    {multiDay && <th className="py-2 px-3 text-left">{tr("วันที่")}</th>}
+                                                    <th className="py-2 px-3 text-left">{tr("รหัส")}</th>
+                                                    <th className="py-2 px-3 text-left">{tr("ชื่อ")}</th>
+                                                    <th className="py-2 px-3 text-left">{tr("ไลน์")}</th>
+                                                    <th className="py-2 px-3 text-left">{tr("ตำแหน่ง")}</th>
+                                                    <th className="py-2 px-3 text-left">{tr("สถานะ")}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {keyAbsent.map((e, i) => {
+                                                    const st = sdStatusOf(e);
+                                                    return (
+                                                        <tr key={`${e.id}-${e._sdDate}-${i}`} className="border-t border-slate-100">
+                                                            {multiDay && <td className="py-2 px-3 font-bold text-slate-500 whitespace-nowrap">{sdFmtDate(e._sdDate)}</td>}
+                                                            <td className="py-2 px-3 font-bold text-slate-500">{e.id}</td>
+                                                            <td className="py-2 px-3 font-black text-slate-800">{e.name || e.id}</td>
+                                                            <td className="py-2 px-3 font-bold text-slate-600 whitespace-nowrap">{tr(sdLineLabel(sdLineKey(e)))}</td>
+                                                            <td className="py-2 px-3 font-bold text-slate-600">{sdKeyRolesOf(e).map(sdRoleLabel).join(', ')}</td>
+                                                            <td className="py-2 px-3"><span className="text-[10px] font-black text-white px-2 py-1 rounded-lg whitespace-nowrap" style={{ backgroundColor: SD_STATUS_COLOR[st] }}>{tr(st)}</span></td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* 5. แนวโน้มคนลาออก */}
+                    <div className={`${cardCls} xl:col-span-4`}>
+                        <SDHead icon="fa-user-xmark" bg="bg-rose-50" fg="text-rose-500" title={tr("แนวโน้มคนลาออก")}
+                            sub={<>{tr("จำนวน (คน) รายวัน")}{chip('text-slate-600 bg-slate-100', trendRangeText)}{chip('text-blue-500 bg-blue-50', selectedLabel)}</>}
+                            right={<SDModeToggle mode={resignMode} setMode={setResignMode} />} />
+                        <SDChart mode={resignMode} categories={trendData.map(d => d.displayDate)} series={[{ name: 'ลาออก', color: '#f43f5e', values: trendData.map(d => d.resigns) }]} yMax={maxResign} unit="" height={340} gradId="sd-rs" area />
+                        <div className="mt-5 bg-rose-50/60 rounded-2xl p-4 border border-rose-100/60">
+                            <p className="text-[13px] font-bold text-slate-600 leading-relaxed">
+                                {totalResign > 0
+                                    ? <>{tr("มีพนักงานลาออกรวม")} <span className="text-rose-600 font-black bg-white px-1.5 py-0.5 rounded shadow-sm">{totalResign} {tr("คน")}</span> {tr("ในช่วงนี้")}</>
+                                    : tr("ไม่มีพนักงานลาออกในช่วงนี้")}
+                            </p>
+                        </div>
+                    </div>
                     </div>
                 </div>
             );
