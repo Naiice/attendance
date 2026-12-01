@@ -8,19 +8,34 @@ Writes <out_dir>/model.bin, <out_dir>/parts.json and <out_dir>/thumb.png (the pi
 model's tab), then add an entry to std-shelf/shelves.json pointing at <out_dir>/.
 
 Input: binary or ASCII STL exported from SketchUp in centimetres (SketchUp's default).
-Parts are separated by connectivity and sorted into groups the viewer can toggle:
-  roller : roller wheels (~40 x 40 x 25 mm), axles (~37 x 4 x 4 mm),
-           roller rails (~515 x 40 x 5 mm)
-  bin    : a plastic box (smallest side over 250 mm, largest up to 700 mm), plus every part inside a box
-  panel  : flat plates such as a table top (<= 25 mm thick, both other sides >= 400 mm)
-  frame  : everything else (aluminium profiles, brackets)
-Adjust classify() if a new shelf uses different roller tracks.
+
+How parts are found
+  1. The mesh is split by connectivity.
+  2. SketchUp merges profiles that touch into one mesh, so every frame mesh is split again into
+     straight bars: axis-aligned triangle edges are joined into full-length lines, lines with the
+     same start/end that fit in a 43 x 43 mm square form one bar, and whatever is left (brackets,
+     clips) becomes separate pieces.
+  3. Each piece is sorted into a group the viewer can toggle:
+       roller : roller wheels (~40 x 40 x 25 mm), axles (~37 x 4 x 4 mm), and any channel that
+                holds 5 or more wheels (the track body)
+       bin    : a plastic box (smallest side over 250 mm, largest up to 700 mm) and every part inside it
+       panel  : flat plates such as a table top (<= 25 mm thick, both other sides >= 400 mm)
+       frame  : everything else (aluminium profiles, brackets)
+  4. Pieces that belong together move together when the viewer explodes the model:
+     a box with its parts, a roller track with its wheels and axles. Every other piece moves alone.
+  5. Each piece is measured with the tightest box: axis-aligned, or turned along the piece
+     when that is smaller (a sloped roller track), so lengths are true lengths.
 
 model.bin  : little-endian float32 triangles (x, y, z per vertex), Y up, centred on the floor,
-             sorted frame -> panel -> roller -> bin, each part contiguous.
-parts.json : {"unit": "cm", "extent_mm": [depth, length, height], "tris": N,
-              "parts": [{"c": group, "s": first triangle, "n": triangle count, "d": [x, y, z] size in mm}]}
+             sorted by group (frame, panel, roller, bin) then by explode unit; each piece contiguous.
+parts.json : {"unit": "cm", "extent_mm": [depth, length, height], "tris": N, "parts": [part, ...]}
+  part = {"c": group, "s": first triangle, "n": triangle count,
+          "d": [length, width, height] in mm (largest first),
+          "u": index of the first part of its explode unit,
+          "o": [cx, cy, cz, ax, ay, az, bx, by, bz, wx, wy, wz, ha, hb, hw]}
+          o = measuring box in viewer space (cm): centre, three unit axes (a = length), half sizes.
 """
+import collections
 import json
 import os
 import sys
@@ -35,6 +50,24 @@ COLORS = {"frame": (0.76, 0.78, 0.81), "panel": (0.89, 0.87, 0.83),
           "roller": (0.23, 0.25, 0.28), "bin": (0.18, 0.31, 0.85)}
 
 
+# ---------------------------------------------------------------- mesh helpers
+def components(tri):
+    """Connected components of a triangle soup (n, 3, 3). Returns (count, label per triangle)."""
+    flat = tri.reshape(-1, 3)
+    _, vid = np.unique(np.round(flat * 1000).astype(np.int64), axis=0, return_inverse=True)
+    vid = vid.reshape(-1, 3)
+    n = vid.max() + 1
+    rows = np.concatenate([vid[:, 0], vid[:, 1], vid[:, 2]])
+    cols = np.concatenate([vid[:, 1], vid[:, 2], vid[:, 0]])
+    k, label = connected_components(coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n)), directed=False)
+    return k, label[vid[:, 0]]
+
+
+def aabb(tri):
+    p = tri.reshape(-1, 3)
+    return p.min(0), p.max(0)
+
+
 def is_box(size):
     """A plastic crate: smallest side over 250 mm, largest side up to 700 mm.
     (A frame assembly can also be bulky, e.g. an 800 x 800 x 800 mm table frame, so cap the size.)"""
@@ -42,24 +75,99 @@ def is_box(size):
     return s[2] > 25 and s[0] <= 70
 
 
-def classify(size, bbox, boxes):
+def small_kind(size):
     s = np.sort(size)[::-1]
-    is_wheel = abs(s[0] - 4) < 0.3 and abs(s[2] - 2.5) < 0.3
-    is_axle = abs(s[0] - 3.7) < 0.3 and s[1] < 0.6
-    is_rail = abs(s[0] - 51.5) < 0.5 and s[1] > 3 and s[2] < 1
-    if is_wheel or is_axle or is_rail:
-        return "roller"
-    if is_box(size):
-        return "bin"
-    lo, hi = bbox
-    for blo, bhi in boxes:
-        if np.all(lo >= blo - 1.5) and np.all(hi <= bhi + 1.5):
-            return "bin"
-    if s[2] <= 2.5 and s[1] >= 40:
-        return "panel"
-    return "frame"
+    if abs(s[0] - 4) < 0.3 and abs(s[2] - 2.5) < 0.3:
+        return "wheel"
+    if abs(s[0] - 3.7) < 0.3 and s[1] < 0.6:
+        return "axle"
+    return None
 
 
+def inside(lo, hi, blo, bhi, tol):
+    return bool(np.all(lo >= blo - tol) and np.all(hi <= bhi + tol))
+
+
+# ---------------------------------------------------------------- frame splitting
+def split_frame(tri, min_len=8.0, max_cross=4.3, min_cross=1.5, tol=0.05):
+    """Split one merged frame mesh into straight bars plus leftover pieces (lists of triangle indices)."""
+    lines = collections.defaultdict(list)
+    for a0, a1 in ((0, 1), (1, 2), (2, 0)):
+        v = tri[:, a1] - tri[:, a0]
+        length = np.linalg.norm(v, axis=1)
+        ax = np.abs(v).argmax(1)
+        straight = np.abs(v)[np.arange(len(tri)), ax] / np.maximum(length, 1e-9) > 0.9999
+        for i in np.where((length >= min_len) & straight)[0]:
+            a, p, q = ax[i], tri[i, a0], tri[i, a1]
+            lines[(a, round(p[(a + 1) % 3], 2), round(p[(a + 2) % 3], 2))].append((min(p[a], q[a]), max(p[a], q[a])))
+    groups = collections.defaultdict(list)
+    for (a, c1, c2), iv in lines.items():          # join touching collinear segments
+        iv.sort()
+        cs, ce = iv[0]
+        for s, e in iv[1:] + [(np.inf, np.inf)]:
+            if s <= ce + tol:
+                ce = max(ce, e)
+                continue
+            if ce - cs >= min_len:
+                groups[(a, round(cs, 1), round(ce, 1))].append((c1, c2))
+            cs, ce = s, e
+    bars = []
+    for (a, s, e), cc in groups.items():           # same span + fits in a profile square -> one bar
+        clusters = []
+        for c1, c2 in sorted(cc):
+            for cl in clusters:
+                if max(cl[1], c1) - min(cl[0], c1) <= max_cross and max(cl[3], c2) - min(cl[2], c2) <= max_cross:
+                    cl[:] = [min(cl[0], c1), max(cl[1], c1), min(cl[2], c2), max(cl[3], c2)]
+                    break
+            else:
+                clusters.append([c1, c1, c2, c2])
+        for c1lo, c1hi, c2lo, c2hi in clusters:
+            if c1hi - c1lo >= min_cross and c2hi - c2lo >= min_cross:
+                lo, hi = np.zeros(3), np.zeros(3)
+                lo[a], hi[a] = s, e
+                lo[(a + 1) % 3], hi[(a + 1) % 3] = c1lo, c1hi
+                lo[(a + 2) % 3], hi[(a + 2) % 3] = c2lo, c2hi
+                bars.append((lo, hi))
+    tlo, thi = tri.min(1), tri.max(1)
+    owner = np.full(len(tri), -1)
+    best = np.full(len(tri), np.inf)
+    for b, (lo, hi) in enumerate(bars):            # each triangle -> smallest bar box holding it
+        hit = np.all(tlo >= lo - tol, 1) & np.all(thi <= hi + tol, 1)
+        vol = np.prod(hi - lo)
+        upd = hit & (vol < best)
+        owner[upd], best[upd] = b, vol
+    pieces = [np.where(owner == b)[0] for b in range(len(bars)) if (owner == b).any()]
+    rest = np.where(owner == -1)[0]
+    if len(rest):
+        k, lab = components(tri[rest])
+        pieces += [rest[lab == i] for i in range(k)]
+    return pieces
+
+
+# ---------------------------------------------------------------- measuring box
+def measure(tri):
+    """Tightest of the axis-aligned box and a box turned along the piece (PCA).
+    Returns centre, axes (3x3 rows, length axis first), half sizes."""
+    p = np.unique(np.round(tri.reshape(-1, 3), 4), axis=0)
+    candidates = [np.eye(3)]
+    if len(p) >= 4:
+        w, v = np.linalg.eigh(np.cov((p - p.mean(0)).T))
+        candidates.append(v[:, ::-1].T)
+    best = None
+    for axes in candidates:
+        q = p @ axes.T
+        lo, hi = q.min(0), q.max(0)
+        vol = np.prod(np.maximum(hi - lo, 1e-6))
+        if best is None or vol < best[0] - 1e-6:
+            best = (vol, axes, lo, hi)
+    _, axes, lo, hi = best
+    half = (hi - lo) / 2
+    centre = ((lo + hi) / 2) @ axes
+    order = np.argsort(-half)
+    return centre, axes[order], half[order]
+
+
+# ---------------------------------------------------------------- thumbnail
 def render_thumb(world, groups_per_tri, path, px=(320, 240)):
     """Small shaded picture of the model from the front-right, transparent background."""
     import matplotlib
@@ -95,37 +203,82 @@ def render_thumb(world, groups_per_tri, path, px=(320, 240)):
     fig.savefig(path, transparent=True); plt.close(fig)
 
 
+# ---------------------------------------------------------------- main
 def main(stl_path, out_dir):
     tri = stlmesh.Mesh.from_file(stl_path).vectors.astype(np.float64)  # (n, 3, 3), cm, Z up
-    flat = tri.reshape(-1, 3)
-    _, vid = np.unique(np.round(flat * 1000).astype(np.int64), axis=0, return_inverse=True)
-    vid = vid.reshape(-1, 3)
-    n = vid.max() + 1
-    rows = np.concatenate([vid[:, 0], vid[:, 1], vid[:, 2]])
-    cols = np.concatenate([vid[:, 1], vid[:, 2], vid[:, 0]])
-    k, label = connected_components(coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n)), directed=False)
-    tri_comp = label[vid[:, 0]]
+    k, tri_comp = components(tri)
+    comp_idx = [np.where(tri_comp == i)[0] for i in range(k)]
+    box = [aabb(tri[ix]) for ix in comp_idx]
+    size = [hi - lo for lo, hi in box]
+    kind = [small_kind(s) for s in size]
+    centre = [(lo + hi) / 2 for lo, hi in box]
 
-    bbox = [(tri[tri_comp == i].reshape(-1, 3).min(0), tri[tri_comp == i].reshape(-1, 3).max(0)) for i in range(k)]
-    size = [b[1] - b[0] for b in bbox]
-    boxes = [bbox[i] for i in range(k) if is_box(size[i])]
-    group = {i: classify(size[i], bbox[i], boxes) for i in range(k)}
+    def nearest(i, holders):                        # boxes side by side overlap: take the closest one
+        return min(holders, key=lambda j: np.linalg.norm(centre[i] - centre[j]), default=None)
 
-    lo, hi = flat.min(0), flat.max(0)
+    # 1. group per connected mesh
+    bins = [i for i in range(k) if is_box(size[i])]
+    wheels = [i for i in range(k) if kind[i] == "wheel"]
+    group, parent = {}, {}
+    for i in range(k):
+        if kind[i]:
+            group[i] = "roller"
+        elif i in bins:
+            group[i] = "bin"
+        else:
+            holder = nearest(i, [j for j in bins if inside(*box[i], *box[j], 1.5)])
+            if holder is not None:
+                group[i], parent[i] = "bin", holder
+            elif np.sort(size[i])[0] <= 2.5 and np.sort(size[i])[1] >= 40:
+                group[i] = "panel"
+            elif sum(inside(*box[w], *box[i], 0.5) for w in wheels) >= 5:
+                group[i] = "roller"                # track body holding the wheels
+            else:
+                group[i] = "frame"
+    tracks = [i for i in range(k) if group[i] == "roller" and not kind[i]]
+    for i in range(k):                              # wheels and axles -> their track body
+        if kind[i]:
+            holder = nearest(i, [j for j in tracks if inside(*box[i], *box[j], 2.5)])
+            if holder is not None:
+                parent[i] = holder
+
+    # 2. pieces (frame meshes are split into single bars)
+    pieces = []                                     # (group, unit head comp, triangle indices)
+    for i in range(k):
+        if group[i] == "frame":
+            for sub in split_frame(tri[comp_idx[i]]):
+                pieces.append(("frame", ("piece", i, int(sub[0])), comp_idx[i][sub]))
+        else:
+            pieces.append((group[i], ("comp", parent.get(i, i)), comp_idx[i]))
+
+    # 3. order: group, then explode unit, so each unit is contiguous
+    unit_keys = {}
+    for g, u, _ in pieces:
+        unit_keys.setdefault(u, len(unit_keys))
+    pieces.sort(key=lambda p: (GROUPS.index(p[0]), unit_keys[p[1]]))
+
+    lo, hi = aabb(tri)
     ctr = (lo + hi) / 2
-    world = tri - np.array([ctr[0], ctr[1], lo[2]])
-    world = np.stack([world[..., 0], world[..., 2], -world[..., 1]], -1)  # Z up -> Y up
+    shift = np.array([ctr[0], ctr[1], lo[2]])
 
-    order, parts, tri_group, start = [], [], [], 0
-    for g in GROUPS:
-        for i in range(k):
-            if group[i] != g:
-                continue
-            idx = np.where(tri_comp == i)[0]
-            order.append(idx)
-            tri_group += [g] * len(idx)
-            parts.append({"c": g, "s": start, "n": int(len(idx)), "d": [round(float(v) * 10, 1) for v in size[i]]})
-            start += len(idx)
+    def to_view(v):                                 # Z up -> Y up, centred on the floor
+        v = v - shift
+        return np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1)
+
+    world = to_view(tri)
+    order, parts, tri_group, start, unit_first = [], [], [], 0, {}
+    for g, u, ix in pieces:
+        c, axes, half = measure(world[ix])
+        unit_first.setdefault(u, len(parts))
+        parts.append({
+            "c": g, "s": start, "n": int(len(ix)),
+            "d": [round(float(h) * 20, 1) for h in half],
+            "u": unit_first[u],
+            "o": [round(float(v), 3) for v in (*c, *axes.reshape(-1), *half)],
+        })
+        order.append(ix)
+        tri_group += [g] * len(ix)
+        start += len(ix)
     order = np.concatenate(order)
 
     os.makedirs(out_dir, exist_ok=True)
@@ -135,7 +288,9 @@ def main(stl_path, out_dir):
                    "tris": int(len(order)), "parts": parts}, f, separators=(",", ":"))
     render_thumb(world[order], tri_group, os.path.join(out_dir, "thumb.png"))
     counts = {g: sum(1 for p in parts if p["c"] == g) for g in GROUPS}
-    print(f"{len(order)} triangles, {k} parts {counts}, size {np.round((hi - lo) * 10)} mm -> {out_dir}")
+    units = len(set(p["u"] for p in parts))
+    print(f"{len(order)} triangles, {len(parts)} pieces {counts}, {units} explode units, "
+          f"size {np.round((hi - lo) * 10)} mm -> {out_dir}")
 
 
 if __name__ == "__main__":

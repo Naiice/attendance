@@ -96,7 +96,24 @@
   .pick h2 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
   .pick .size { font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; }
   .pick .meta { color: var(--s-ink-3); font-size: 12px; margin-top: 4px; }
+  .pick .lwh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .pick .lwh div { border: 1px solid var(--s-line); border-radius: 8px; padding: 5px 7px; }
+  .pick .lwh b { display: block; font-family: var(--mono); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--s-hl); }
+  .pick .lwh span { font-size: 11px; color: var(--s-ink-3); }
   .help { color: var(--s-ink-3); font-size: 12px; margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+
+  .explode { display: flex; align-items: center; gap: 10px; }
+  .explode input[type="range"] { flex: 1; min-width: 0; accent-color: var(--s-accent); }
+  .explode output { font-family: var(--mono); font-size: 12px; color: var(--s-ink-3); width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+  #x-toggle { flex: none; padding: 7px 10px; }
+
+  /* dimension labels on the selected piece */
+  .dim-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .dim-label {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap;
+    background: var(--s-hl); color: #fff; font-family: var(--mono); font-size: 12px; font-weight: 500;
+    padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-variant-numeric: tabular-nums;
+  }
 
   .stage { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--s-scene);
     border: 1px solid var(--s-edge); box-shadow: 0 8px 28px rgba(30,41,59,.09); }
@@ -163,6 +180,15 @@
     </section>
 
     <section>
+      <p class="label">แยกชิ้นส่วน / 爆炸视图</p>
+      <div class="explode">
+        <input type="range" id="x-explode" min="0" max="100" value="0" aria-label="ระยะแยกชิ้นส่วน / 爆炸距离">
+        <output id="x-val" for="x-explode">0%</output>
+        <button type="button" id="x-toggle" aria-pressed="false">แยก<br>爆炸</button>
+      </div>
+    </section>
+
+    <section>
       <p class="label">แสดงชิ้นส่วน / 显示部件</p>
       <div class="toggles">
         <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครงอลูมิเนียม / 铝型材<span class="n" id="n-frame"></span></label>
@@ -194,6 +220,7 @@
     </nav>
     <main class="stage" id="stage">
       <canvas id="c" aria-label="โมเดล 3 มิติของชั้นวางมาตรฐาน หมุนได้"></canvas>
+      <div class="dim-labels" id="dimLabels"></div>
       <div class="loading" id="loading"><div>กำลังโหลดโมเดล / 正在加载模型 <span id="pct">0%</span><div class="bar"><i id="barI"></i></div></div></div>
       <div class="tag">หน่วย mm · 单位 mm</div>
     </main>
@@ -255,9 +282,11 @@
   };
   const VIEWS = { iso: [1, 0.85, 1.25], front: [1, 0, 0], side: [0, 0, 1], top: [0.02, 1, 0], back: [-1, 0.85, -1.25] };
 
-  let model = null;       // { pos, parts, groups, center, radius }
-  let helper = null, anim = null, edgesOn = true;
+  let model = null;       // { pos, parts, units, partUnit, mats, center, radius }
+  let anim = null, edgesOn = true, selected = null;
   const vis = { frame: true, panel: true, roller: true, bin: true };
+  let explode = 0, explodeTarget = null;   // 0..1, animated when the button is used
+  const EXPLODE_SCALE = 1.1;               // at 100% each unit moves 1.1x its distance from the centre
 
   /* ---------- model menu bar ---------- */
   const shelves = await (await fetch('std-shelf/shelves.json', { cache: 'no-cache' })).json();
@@ -304,7 +333,7 @@
     $('pct').textContent = '0%'; $('barI').style.width = '0%';
 
     const info = await (await fetch(shelf.folder + 'parts.json', { cache: 'no-cache' })).json();
-    const res = await fetch(shelf.folder + 'model.bin');
+    const res = await fetch(shelf.folder + 'model.bin', { cache: 'no-cache' });
     if (!res.ok) throw new Error('model.bin HTTP ' + res.status);
     const size = info.tris * 36;
     const buf = new Uint8Array(size);
@@ -326,43 +355,73 @@
   function unloadModel() {
     select(null);
     if (!model) return;
-    Object.values(model.groups).forEach((g) => {
-      scene.remove(g.mesh, g.edges);
-      g.mesh.geometry.dispose(); g.mesh.material.dispose();
-      g.edges.geometry.dispose(); g.edges.material.dispose();
+    model.units.forEach((u) => {
+      scene.remove(u.mesh, u.edges);
+      u.mesh.geometry.dispose(); u.edges.geometry.dispose();
     });
+    Object.values(model.mats).forEach((m) => { m.mesh.dispose(); m.edge.dispose(); });
     model = null;
+  }
+
+  // world-axis half extents of a part's measuring box (o = centre, 3 axes, 3 half sizes)
+  function partBox(p) {
+    const o = p.o, c = new THREE.Vector3(o[0], o[1], o[2]), e = new THREE.Vector3();
+    for (let k = 0; k < 3; k++) {
+      const ax = new THREE.Vector3(o[3 + k * 3], o[4 + k * 3], o[5 + k * 3]);
+      e.x += Math.abs(ax.x) * o[12 + k]; e.y += Math.abs(ax.y) * o[12 + k]; e.z += Math.abs(ax.z) * o[12 + k];
+    }
+    return new THREE.Box3(c.clone().sub(e), c.clone().add(e));
   }
 
   function buildModel(info, pos) {
     const [ex, ey, ez] = info.extent_mm;   // x = depth, y = length, z = height (source axes)
     $('dL').textContent = fmt(ey); $('dD').textContent = fmt(ex); $('dH').textContent = fmt(ez);
-    const parts = info.parts, groups = {};
-    Object.keys(CLASSES).forEach((c) => {
-      const ps = parts.filter((p) => p.c === c);
-      const label = $('t-' + c).closest('.tg');
-      label.hidden = ps.length === 0;
-      $('n-' + c).textContent = ps.length || '';
-      if (!ps.length) return;
-      const start = ps[0].s, end = ps[ps.length - 1].s + ps[ps.length - 1].n;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(start * 9, end * 9), 3));
-      g.computeVertexNormals();
-      const k = CLASSES[c];
-      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-        color: k.color, metalness: k.metal, roughness: k.rough, side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      }));
-      mesh.userData = { start };
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35),
-        new THREE.LineBasicMaterial({ color: k.edge, transparent: true, opacity: k.edgeOp }));
-      scene.add(mesh, edges);
-      groups[c] = { mesh, edges };
+    const parts = info.parts;
+
+    const mats = {};
+    Object.entries(CLASSES).forEach(([c, k]) => {
+      mats[c] = {
+        mesh: new THREE.MeshStandardMaterial({
+          color: k.color, metalness: k.metal, roughness: k.rough, side: THREE.DoubleSide,
+          polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        }),
+        edge: new THREE.LineBasicMaterial({ color: k.edge, transparent: true, opacity: k.edgeOp }),
+      };
     });
-    $('t-ghost').closest('.tg').hidden = !groups.bin;
-    const box = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(pos, 3));
-    model = { pos, parts, groups, center: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2 };
-    syncVis(); applyGhost();
+    Object.keys(CLASSES).forEach((c) => {
+      const n = parts.filter((p) => p.c === c).length;
+      $('t-' + c).closest('.tg').hidden = n === 0;
+      $('n-' + c).textContent = n || '';
+    });
+    $('t-ghost').closest('.tg').hidden = !parts.some((p) => p.c === 'bin');
+
+    const all = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(pos, 3));
+    const center = all.getCenter(new THREE.Vector3());
+
+    // explode units: runs of parts that share the same head part (u) - contiguous in the file
+    const units = [], partUnit = new Int32Array(parts.length);
+    for (let i = 0; i < parts.length;) {
+      let j = i;
+      const box = new THREE.Box3();
+      while (j < parts.length && parts[j].u === parts[i].u) { box.union(partBox(parts[j])); partUnit[j] = units.length; j++; }
+      const triStart = parts[i].s, triEnd = parts[j - 1].s + parts[j - 1].n;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(triStart * 9, triEnd * 9), 3));
+      g.computeVertexNormals();
+      const c = parts[i].c;
+      const mesh = new THREE.Mesh(g, mats[c].mesh);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), mats[c].edge);
+      const dir = box.getCenter(new THREE.Vector3()).sub(center);
+      dir.y = Math.max(dir.y, -box.min.y / EXPLODE_SCALE);   // never push a piece below the floor
+      const unit = { c, first: i, triStart, mesh, edges, dir };
+      mesh.userData.unit = unit;
+      scene.add(mesh, edges);
+      units.push(unit);
+      i = j;
+    }
+    model = { pos, parts, units, partUnit, mats, center, radius: all.getSize(new THREE.Vector3()).length() / 2 };
+    shownExplode = explode;                   // a new model keeps the current explode amount
+    syncVis(); applyGhost(); applyExplode();
     goView('iso', true);
   }
 
@@ -370,17 +429,18 @@
   function fitDist() {
     const v = THREE.MathUtils.degToRad(camera.fov / 2);
     const h = Math.atan(Math.tan(v) * camera.aspect);
-    return model.radius / Math.sin(Math.min(v, h)) * 1.05;
+    return model.radius * spread(explode) / Math.sin(Math.min(v, h)) * 1.05;
   }
   function goView(name, instant) {
     if (!model) return;
     const toPos = model.center.clone().add(new THREE.Vector3(...VIEWS[name]).normalize().multiplyScalar(fitDist()));
     document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
-    if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (instant || reduceMotion()) {
       anim = null; camera.position.copy(toPos); controls.target.copy(model.center); controls.update(); return;
     }
     anim = { t: 0, fromPos: camera.position.clone(), toPos, fromT: controls.target.clone(), toT: model.center.clone() };
   }
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
   $('v-spin').addEventListener('click', (e) => {
     controls.autoRotate = !controls.autoRotate;
@@ -394,18 +454,43 @@
   /* ---------- toggles ---------- */
   function syncVis() {
     if (!model) return;
-    Object.entries(model.groups).forEach(([c, g]) => { g.mesh.visible = vis[c]; g.edges.visible = vis[c] && edgesOn; });
+    model.units.forEach((u) => { u.mesh.visible = vis[u.c]; u.edges.visible = vis[u.c] && edgesOn; });
   }
   function applyGhost() {
-    if (!model || !model.groups.bin) return;
-    const on = $('t-ghost').checked, g = model.groups.bin;
-    g.mesh.material.transparent = on; g.mesh.material.opacity = on ? 0.18 : 1;
-    g.mesh.material.depthWrite = !on; g.mesh.material.needsUpdate = true;
-    g.edges.material.opacity = on ? 0.25 : CLASSES.bin.edgeOp;
+    if (!model) return;
+    const on = $('t-ghost').checked, m = model.mats.bin;
+    m.mesh.transparent = on; m.mesh.opacity = on ? 0.18 : 1; m.mesh.depthWrite = !on; m.mesh.needsUpdate = true;
+    m.edge.opacity = on ? 0.25 : CLASSES.bin.edgeOp;
   }
   ['frame', 'panel', 'roller', 'bin'].forEach((c) => $('t-' + c).addEventListener('change', (e) => { vis[c] = e.target.checked; syncVis(); }));
   $('t-edge').addEventListener('change', (e) => { edgesOn = e.target.checked; syncVis(); });
   $('t-ghost').addEventListener('change', applyGhost);
+
+  /* ---------- explode ---------- */
+  const spread = (e) => 1 + 0.9 * e;       // how much larger the model gets when exploded
+  let shownExplode = 0;
+  function applyExplode() {
+    if (!model) return;
+    // zoom out (or back in) with the model so the spread parts stay in view
+    if (!anim && shownExplode !== explode) {
+      const k = spread(explode) / spread(shownExplode);
+      camera.position.sub(controls.target).multiplyScalar(k).add(controls.target);
+    }
+    shownExplode = explode;
+    model.units.forEach((u) => {
+      u.mesh.position.copy(u.dir).multiplyScalar(explode * EXPLODE_SCALE);
+      u.edges.position.copy(u.mesh.position);
+    });
+    const pct = Math.round(explode * 100);
+    $('x-explode').value = pct; $('x-val').textContent = pct + '%';
+    $('x-toggle').setAttribute('aria-pressed', String(explode > 0.5));
+    $('x-toggle').innerHTML = explode > 0.5 ? 'ประกอบ<br>还原' : 'แยก<br>爆炸';
+  }
+  $('x-explode').addEventListener('input', (e) => { explodeTarget = null; explode = e.target.value / 100; applyExplode(); });
+  $('x-toggle').addEventListener('click', () => {
+    const to = explode > 0.5 ? 0 : 1;
+    if (reduceMotion()) { explode = to; applyExplode(); } else explodeTarget = to;
+  });
 
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
@@ -417,51 +502,122 @@
     return lo;
   }
   function describe(p) {
-    const s = [...p.d].sort((a, b) => b - a);
+    const [L, W, H] = p.d;
     if (p.c === 'frame') {
-      return s[1] > 60 ? ['ชุดโครงประกอบ / 框架组件', 'หลายท่อนต่อกันในโมเดล / 模型中多根型材组合']
-                       : ['โปรไฟล์อลูมิเนียม / 铝型材', 'ท่อนเดี่ยว / 单根型材'];
+      const sq = Math.abs(W - H) < 3 ? Math.round(W) : null;
+      return sq ? ['โปรไฟล์อลูมิเนียม ' + sq + '×' + sq + ' / 铝型材 ' + sq + '×' + sq, 'ท่อนเดี่ยว / 单根型材']
+                : ['ชิ้นส่วนโครง / 框架零件', ''];
     }
     if (p.c === 'panel') return ['แผ่นท็อป / 台面板', ''];
     if (p.c === 'roller') {
-      if (s[0] > 45) return ['รางรองลูกกลิ้ง / 滚轮导轨', ''];
-      if (s[2] > 2) return ['ลูกกลิ้งพลาสติก / 塑料滚轮', ''];
+      if (L > 100) return ['รางลูกกลิ้ง (ตัวราง) / 滚轮条', 'ความยาวตามแนวเอียง / 沿斜面长度'];
+      if (H > 20) return ['ลูกกลิ้งพลาสติก / 塑料滚轮', ''];
       return ['แกนลูกกลิ้ง / 滚轮轴', ''];
     }
-    return s[2] > 300 ? ['กล่องพลาสติก / 塑料周转箱', ''] : ['ชิ้นส่วนกล่อง / 箱体部件', ''];
+    return H > 300 ? ['กล่องพลาสติก / 塑料周转箱', ''] : ['ชิ้นส่วนกล่อง / 箱体部件', ''];
   }
   function select(i) {
-    if (helper) { scene.remove(helper); helper.geometry.dispose(); helper = null; }
-    if (i == null || !model) { $('pick').innerHTML = EMPTY_PICK; return; }
-    const p = model.parts[i];
-    const b = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(model.pos.subarray(p.s * 9, (p.s + p.n) * 9), 3));
-    b.expandByScalar(0.4);
-    const hl = getComputedStyle(document.documentElement).getPropertyValue('--s-hl').trim() || '#e8590c';
-    helper = new THREE.Box3Helper(b, new THREE.Color(hl));
-    helper.material.depthTest = false; helper.renderOrder = 10;
-    scene.add(helper);
-    const sig = (q) => q.c + ':' + [...q.d].sort((a, b) => b - a).map(Math.round).join('x');
+    selected = i == null || !model ? null : i;
+    selLines.visible = selected != null;
+    if (selected == null) { $('pick').innerHTML = EMPTY_PICK; dimLabels.forEach((l) => { l.hidden = true; }); return; }
+    const p = model.parts[selected];
+    const sig = (q) => q.c + ':' + q.d.map(Math.round).join('x');
     const same = model.parts.filter((q) => sig(q) === sig(p)).length;
     const [name, note] = describe(p);
     const h = document.createElement('h2'); h.textContent = name;
-    const sz = document.createElement('div'); sz.className = 'size';
-    sz.textContent = [...p.d].sort((a, b) => b - a).map(fmt).join(' × ') + ' mm';
+    const lwh = document.createElement('div'); lwh.className = 'lwh';
+    [['ยาว / 长', p.d[0]], ['กว้าง / 宽', p.d[1]], ['หนา·สูง / 厚·高', p.d[2]]].forEach(([k, v]) => {
+      const box = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = fmt(v);
+      const s = document.createElement('span'); s.textContent = k + ' (mm)';
+      box.append(b, s); lwh.append(box);
+    });
     const meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = 'แบบเดียวกันทั้งหมด ' + same + ' ชิ้น / 同型共 ' + same + ' 件' + (note ? ' · ' + note : '');
-    $('pick').replaceChildren(h, sz, meta);
+    $('pick').replaceChildren(h, lwh, meta);
   }
   canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', (e) => {
     if (!model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    const targets = Object.entries(model.groups)
-      .filter(([c, g]) => g.mesh.visible && !(c === 'bin' && g.mesh.material.transparent))
-      .map(([, g]) => g.mesh);
-    const hit = ray.intersectObjects(targets, false)[0];
-    if (hit) select(partAt(hit.object.userData.start + hit.faceIndex));
+    const ghost = model.mats.bin.mesh.transparent;
+    const targets = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost)).map((u) => u.mesh);
+    // thin profiles are only a few pixels wide, so also try points around the tap
+    const reach = e.pointerType === 'touch' ? 14 : 8;
+    const offsets = [[0, 0]];
+    for (const d of [reach / 2, reach]) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) offsets.push([ox * d, oy * d]);
+    for (const [ox, oy] of offsets) {
+      const x = e.clientX + ox, y = e.clientY + oy;
+      ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.intersectObjects(targets, false)[0];
+      if (hit) { select(partAt(hit.object.userData.unit.triStart + hit.faceIndex)); return; }
+    }
   });
   canvas.addEventListener('dblclick', () => select(null));
+
+  /* ---------- selection box + dimension lines ---------- */
+  const hlColor = () => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--s-hl').trim() || '#e8590c');
+  const SEL_VERTS = 24 + 3 * 10;                 // 12 box edges + per axis: dim line, 2 extension lines, 2 ticks
+  const selGeom = new THREE.BufferGeometry();
+  selGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SEL_VERTS * 3), 3));
+  const selLines = new THREE.LineSegments(selGeom, new THREE.LineBasicMaterial({ color: hlColor(), depthTest: false, transparent: true }));
+  selLines.renderOrder = 10; selLines.frustumCulled = false; selLines.visible = false;
+  scene.add(selLines);
+  new MutationObserver(() => selLines.material.color.copy(hlColor()))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const dimLabels = [0, 1, 2].map(() => {
+    const el = document.createElement('div'); el.className = 'dim-label'; el.hidden = true;
+    $('dimLabels').appendChild(el); return el;
+  });
+
+  function updateSelection() {
+    if (selected == null || !model) return;
+    const p = model.parts[selected], o = p.o;
+    const unit = model.units[model.partUnit[selected]];
+    const c = new THREE.Vector3(o[0], o[1], o[2]).add(unit.mesh.position);
+    const ax = [0, 1, 2].map((k) => new THREE.Vector3(o[3 + k * 3], o[4 + k * 3], o[5 + k * 3]));
+    const h = [o[12], o[13], o[14]];
+    const toCam = camera.position.clone().sub(c);
+    const s = ax.map((a) => (toCam.dot(a) >= 0 ? 1 : -1));
+    const corner = (a, b, w) => c.clone().addScaledVector(ax[0], a * h[0]).addScaledVector(ax[1], b * h[1]).addScaledVector(ax[2], w * h[2]);
+    const arr = selGeom.attributes.position.array;
+    let n = 0;
+    const put = (v) => { arr[n++] = v.x; arr[n++] = v.y; arr[n++] = v.z; };
+    const seg = (a, b) => { put(a); put(b); };
+    // box outline
+    for (const [i, j, k] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+      for (const sj of [-1, 1]) for (const sk of [-1, 1]) {
+        const sgn = [0, 0, 0]; sgn[j] = sj; sgn[k] = sk;
+        sgn[i] = -1; const a = corner(...sgn); sgn[i] = 1; seg(a, corner(...sgn));
+      }
+    }
+    // dimension lines on the camera-facing edges, pushed outward
+    const gap = Math.max(1.2, model.radius * 0.035);
+    const w = stage.clientWidth, hgt = stage.clientHeight;
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3, k = (i + 2) % 3;
+      const sgn = [0, 0, 0]; sgn[j] = s[j]; sgn[k] = s[k];
+      sgn[i] = -1; const e0 = corner(...sgn); sgn[i] = 1; const e1 = corner(...sgn);
+      const out = ax[j].clone().multiplyScalar(s[j]).add(ax[k].clone().multiplyScalar(s[k])).normalize();
+      const d0 = e0.clone().addScaledVector(out, gap), d1 = e1.clone().addScaledVector(out, gap);
+      const tick = out.clone().add(ax[i]).normalize().multiplyScalar(gap * 0.3);
+      seg(d0, d1);
+      seg(e0, d0.clone().addScaledVector(out, gap * 0.35)); seg(e1, d1.clone().addScaledVector(out, gap * 0.35));
+      seg(d0.clone().sub(tick), d0.clone().add(tick)); seg(d1.clone().sub(tick), d1.clone().add(tick));
+      // label at the middle of the dimension line
+      const label = dimLabels[i];
+      const mid = d0.clone().add(d1).multiplyScalar(0.5).addScaledVector(out, gap * 0.6).project(camera);
+      const lenMm = h[i] * 20;
+      const a0 = d0.clone().project(camera), a1 = d1.clone().project(camera);
+      const px = Math.hypot((a1.x - a0.x) * w / 2, (a1.y - a0.y) * hgt / 2);
+      label.hidden = mid.z > 1 || lenMm < 1 || (i > 0 && px < 14);
+      if (!label.hidden) {
+        label.textContent = fmt(lenMm) + ' mm';
+        label.style.transform = 'translate(' + ((mid.x + 1) / 2 * w) + 'px,' + ((1 - mid.y) / 2 * hgt) + 'px) translate(-50%, -50%)';
+      }
+    }
+    selGeom.attributes.position.needsUpdate = true;
+  }
 
   /* ---------- render loop ---------- */
   (function tick() {
@@ -472,7 +628,14 @@
       controls.target.lerpVectors(anim.fromT, anim.toT, k);
       if (anim.t >= 1) anim = null;
     }
+    if (explodeTarget != null) {
+      const step = 0.04 * Math.sign(explodeTarget - explode);
+      explode = Math.abs(explodeTarget - explode) <= 0.04 ? explodeTarget : explode + step;
+      if (explode === explodeTarget) explodeTarget = null;
+      applyExplode();
+    }
     controls.update();
+    updateSelection();
     renderer.render(scene, camera);
     requestAnimationFrame(tick);
   })();
