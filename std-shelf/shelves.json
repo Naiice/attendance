@@ -8,5 +8,15 @@
     "profile": "Bosch Rexroth 40×40",
     "folder": "std-shelf/indoor-rack/",
     "updated": "2026-11-26"
+  },
+  {
+    "id": "table-1-tray",
+    "name": "Table 1 Tray",
+    "type": "Work Table",
+    "desc_th": "โต๊ะโครงอลูมิเนียม พร้อมแผ่นท็อป สำหรับวางกล่องชิ้นส่วน 1 ใบ",
+    "desc_zh": "铝型材工作台，带台面，放置1个零件箱",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/table-1-tray/",
+    "updated": "2026-12-01"
   }
 ]

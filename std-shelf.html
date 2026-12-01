@@ -43,12 +43,29 @@
   .sub { margin: 0; color: var(--s-ink-3); font-size: 12px; letter-spacing: .4px; }
   .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--s-ink-3); margin: 0 0 8px; font-weight: 600; }
 
-  .shelves { display: flex; flex-direction: column; gap: 6px; }
-  .shelf-btn { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; }
-  .shelf-btn b { font-size: 14px; }
-  .shelf-btn span { font-size: 12px; color: var(--s-ink-3); }
-  .shelf-btn[aria-pressed="true"] span { color: rgba(255,255,255,.85); }
+  .about-name { margin: 0; font-size: 16px; font-weight: 700; }
+  .about-type { margin: 0; font-size: 12px; color: var(--s-ink-3); }
   .about { margin: 6px 0 0; font-size: 13px; color: var(--s-ink-2); }
+
+  /* model menu bar above the viewer */
+  .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+  .model-bar {
+    display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 18px; flex: none;
+    background: var(--s-card); border: 1px solid var(--s-edge); box-shadow: 0 8px 28px rgba(30,41,59,.07);
+    -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  }
+  .model-bar-label { flex: none; padding: 0 6px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--s-ink-3); line-height: 1.3; }
+  .models { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; min-width: 0; padding: 2px; }
+  .model-tab {
+    flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 14px;
+    text-align: left; background: transparent; border: 1px solid var(--s-line);
+  }
+  .model-tab img { width: 64px; height: 48px; object-fit: contain; border-radius: 10px; background: var(--s-scene); flex: none; }
+  .model-tab b { display: block; font-size: 14px; white-space: nowrap; }
+  .model-tab span { display: block; font-size: 11.5px; color: var(--s-ink-3); white-space: nowrap; }
+  .model-tab[aria-pressed="true"] { background: var(--s-accent); border-color: var(--s-accent); color: #fff; box-shadow: 0 6px 18px rgba(109,93,252,.35); }
+  .model-tab[aria-pressed="true"] span { color: rgba(255,255,255,.85); }
+  .model-tab[aria-pressed="true"] img { background: rgba(255,255,255,.92); }
 
   .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .dim { border: 1px solid var(--s-line); border-radius: 10px; padding: 8px; }
@@ -81,7 +98,7 @@
   .pick .meta { color: var(--s-ink-3); font-size: 12px; margin-top: 4px; }
   .help { color: var(--s-ink-3); font-size: 12px; margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
 
-  .stage { position: relative; min-width: 0; border-radius: 22px; overflow: hidden; background: var(--s-scene);
+  .stage { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--s-scene);
     border: 1px solid var(--s-edge); box-shadow: 0 8px 28px rgba(30,41,59,.09); }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
@@ -94,7 +111,11 @@
   @media (max-width: 768px) {
     html, body { height: auto; }
     .shell { height: auto; grid-template-columns: minmax(0, 1fr); padding: 12px; }
-    .stage { order: -1; height: 62vh; min-height: 340px; }
+    .main { order: -1; }
+    .stage { flex: none; height: 58vh; min-height: 320px; }
+    .model-bar { flex-direction: column; align-items: stretch; gap: 6px; }
+    .model-bar-label { padding: 2px 6px 0; }
+    .model-tab img { width: 52px; height: 40px; }
     .panel { overflow: visible; padding-bottom: 90px; }
   }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
@@ -114,8 +135,9 @@
     </header>
 
     <section>
-      <p class="label">เลือกชั้นวาง / 选择货架</p>
-      <div class="shelves" id="shelves"></div>
+      <p class="label">โมเดลที่เปิดอยู่ / 当前型号</p>
+      <p class="about-name" id="aboutName">—</p>
+      <p class="about-type" id="aboutType"></p>
       <p class="about" id="about"></p>
     </section>
 
@@ -144,6 +166,7 @@
       <p class="label">แสดงชิ้นส่วน / 显示部件</p>
       <div class="toggles">
         <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครงอลูมิเนียม / 铝型材<span class="n" id="n-frame"></span></label>
+        <label class="tg"><input type="checkbox" id="t-panel" checked><span class="sw"></span><span class="chip" style="background:#e2ddd3"></span>แผ่นท็อป / 台面板<span class="n" id="n-panel"></span></label>
         <label class="tg"><input type="checkbox" id="t-roller" checked><span class="sw"></span><span class="chip" style="background:#3b4048"></span>รางลูกกลิ้ง / 滚轮条<span class="n" id="n-roller"></span></label>
         <label class="tg"><input type="checkbox" id="t-bin" checked><span class="sw"></span><span class="chip" style="background:#2f4fd8"></span>กล่อง / 周转箱<span class="n" id="n-bin"></span></label>
         <label class="tg"><input type="checkbox" id="t-ghost"><span class="sw"></span>กล่องโปร่งใส / 箱体透明</label>
@@ -164,11 +187,17 @@
     </ul>
   </aside>
 
-  <main class="stage" id="stage">
-    <canvas id="c" aria-label="โมเดล 3 มิติของชั้นวางมาตรฐาน หมุนได้"></canvas>
-    <div class="loading" id="loading"><div>กำลังโหลดโมเดล / 正在加载模型 <span id="pct">0%</span><div class="bar"><i id="barI"></i></div></div></div>
-    <div class="tag">หน่วย mm · 单位 mm</div>
-  </main>
+  <div class="main">
+    <nav class="model-bar" aria-label="เลือกโมเดล / 选择型号">
+      <div class="model-bar-label">เลือกโมเดล<br>选择型号</div>
+      <div class="models" id="models"></div>
+    </nav>
+    <main class="stage" id="stage">
+      <canvas id="c" aria-label="โมเดล 3 มิติของชั้นวางมาตรฐาน หมุนได้"></canvas>
+      <div class="loading" id="loading"><div>กำลังโหลดโมเดล / 正在加载模型 <span id="pct">0%</span><div class="bar"><i id="barI"></i></div></div></div>
+      <div class="tag">หน่วย mm · 单位 mm</div>
+    </main>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -220,6 +249,7 @@
 
   const CLASSES = {
     frame:  { color: 0xc3c8cf, metal: 0.35, rough: 0.45, edge: 0x4a525c, edgeOp: 0.55 },
+    panel:  { color: 0xe2ddd3, metal: 0.00, rough: 0.80, edge: 0x6b6458, edgeOp: 0.45 },
     roller: { color: 0x3b4048, metal: 0.10, rough: 0.60, edge: 0x4a525c, edgeOp: 0.55 },
     bin:    { color: 0x2f4fd8, metal: 0.00, rough: 0.55, edge: 0x1a2d8a, edgeOp: 0.50 },
   };
@@ -227,18 +257,23 @@
 
   let model = null;       // { pos, parts, groups, center, radius }
   let helper = null, anim = null, edgesOn = true;
-  const vis = { frame: true, roller: true, bin: true };
+  const vis = { frame: true, panel: true, roller: true, bin: true };
 
-  /* ---------- shelf list ---------- */
+  /* ---------- model menu bar ---------- */
   const shelves = await (await fetch('std-shelf/shelves.json', { cache: 'no-cache' })).json();
-  const list = $('shelves');
+  const list = $('models');
   shelves.forEach((s) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'shelf-btn'; b.dataset.id = s.id;
+    b.type = 'button'; b.className = 'model-tab'; b.dataset.id = s.id;
+    const img = document.createElement('img');
+    img.src = s.folder + 'thumb.png'; img.alt = ''; img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    const txt = document.createElement('div');
     const t = document.createElement('b'); t.textContent = s.name;
-    const d = document.createElement('span'); d.textContent = s.type + ' · ' + s.profile;
-    b.append(t, d);
-    b.addEventListener('click', () => { if (location.hash !== '#' + s.id) location.hash = s.id; else loadShelf(s); });
+    const d = document.createElement('span'); d.textContent = s.type;
+    txt.append(t, d);
+    b.append(img, txt);
+    b.addEventListener('click', () => { if (location.hash !== '#' + s.id) location.hash = s.id; });
     list.appendChild(b);
   });
   function shelfFromHash() {
@@ -257,7 +292,13 @@
   async function loadShelf(shelf) {
     const token = ++loadToken;
     currentId = shelf.id;
-    list.querySelectorAll('.shelf-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === shelf.id)));
+    list.querySelectorAll('.model-tab').forEach((b) => {
+      const on = b.dataset.id === shelf.id;
+      b.setAttribute('aria-pressed', String(on));
+      if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    $('aboutName').textContent = shelf.name;
+    $('aboutType').textContent = shelf.type + ' · ' + shelf.profile;
     $('about').textContent = shelf.desc_th + ' / ' + shelf.desc_zh;
     $('loading').hidden = false;
     $('pct').textContent = '0%'; $('barI').style.width = '0%';
@@ -362,7 +403,7 @@
     g.mesh.material.depthWrite = !on; g.mesh.material.needsUpdate = true;
     g.edges.material.opacity = on ? 0.25 : CLASSES.bin.edgeOp;
   }
-  ['frame', 'roller', 'bin'].forEach((c) => $('t-' + c).addEventListener('change', (e) => { vis[c] = e.target.checked; syncVis(); }));
+  ['frame', 'panel', 'roller', 'bin'].forEach((c) => $('t-' + c).addEventListener('change', (e) => { vis[c] = e.target.checked; syncVis(); }));
   $('t-edge').addEventListener('change', (e) => { edgesOn = e.target.checked; syncVis(); });
   $('t-ghost').addEventListener('change', applyGhost);
 
@@ -381,6 +422,7 @@
       return s[1] > 60 ? ['ชุดโครงประกอบ / 框架组件', 'หลายท่อนต่อกันในโมเดล / 模型中多根型材组合']
                        : ['โปรไฟล์อลูมิเนียม / 铝型材', 'ท่อนเดี่ยว / 单根型材'];
     }
+    if (p.c === 'panel') return ['แผ่นท็อป / 台面板', ''];
     if (p.c === 'roller') {
       if (s[0] > 45) return ['รางรองลูกกลิ้ง / 滚轮导轨', ''];
       if (s[2] > 2) return ['ลูกกลิ้งพลาสติก / 塑料滚轮', ''];
