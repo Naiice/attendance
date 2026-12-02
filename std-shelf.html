@@ -192,9 +192,10 @@
       <p class="label">แสดงชิ้นส่วน / 显示部件</p>
       <div class="toggles">
         <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครงอลูมิเนียม / 铝型材<span class="n" id="n-frame"></span></label>
-        <label class="tg"><input type="checkbox" id="t-panel" checked><span class="sw"></span><span class="chip" style="background:#e2ddd3"></span>แผ่นท็อป / 台面板<span class="n" id="n-panel"></span></label>
+        <label class="tg"><input type="checkbox" id="t-panel" checked><span class="sw"></span><span class="chip" style="background:#e2ddd3"></span>แผ่นเพลท / 板材<span class="n" id="n-panel"></span></label>
         <label class="tg"><input type="checkbox" id="t-roller" checked><span class="sw"></span><span class="chip" style="background:#3b4048"></span>รางลูกกลิ้ง / 滚轮条<span class="n" id="n-roller"></span></label>
         <label class="tg"><input type="checkbox" id="t-bin" checked><span class="sw"></span><span class="chip" style="background:#2f4fd8"></span>กล่อง / 周转箱<span class="n" id="n-bin"></span></label>
+        <label class="tg"><input type="checkbox" id="t-load" checked><span class="sw"></span><span class="chip" style="background:#f0e2b6"></span>ชิ้นงานบนชั้น / 货物<span class="n" id="n-load"></span></label>
         <label class="tg"><input type="checkbox" id="t-ghost"><span class="sw"></span>กล่องโปร่งใส / 箱体透明</label>
         <label class="tg"><input type="checkbox" id="t-edge" checked><span class="sw"></span>เส้นขอบ / 边线</label>
       </div>
@@ -279,12 +280,13 @@
     panel:  { color: 0xe2ddd3, metal: 0.00, rough: 0.80, edge: 0x6b6458, edgeOp: 0.45 },
     roller: { color: 0x3b4048, metal: 0.10, rough: 0.60, edge: 0x4a525c, edgeOp: 0.55 },
     bin:    { color: 0x2f4fd8, metal: 0.00, rough: 0.55, edge: 0x1a2d8a, edgeOp: 0.50 },
+    load:   { color: 0xf0e2b6, metal: 0.00, rough: 0.90, edge: 0x8a7a4a, edgeOp: 0.35 },
   };
   const VIEWS = { iso: [1, 0.85, 1.25], front: [1, 0, 0], side: [0, 0, 1], top: [0.02, 1, 0], back: [-1, 0.85, -1.25] };
 
   let model = null;       // { pos, parts, units, partUnit, mats, center, radius }
   let anim = null, edgesOn = true, selected = null;
-  const vis = { frame: true, panel: true, roller: true, bin: true };
+  const vis = { frame: true, panel: true, roller: true, bin: true, load: true };
   let explode = 0, explodeTarget = null;   // 0..1, animated when the button is used
   const EXPLODE_SCALE = 1.1;               // at 100% each unit moves 1.1x its distance from the centre
 
@@ -455,6 +457,7 @@
   function syncVis() {
     if (!model) return;
     model.units.forEach((u) => { u.mesh.visible = vis[u.c]; u.edges.visible = vis[u.c] && edgesOn; });
+    if (selected != null && !vis[model.parts[selected].c]) select(null);   // don't outline a hidden piece
   }
   function applyGhost() {
     if (!model) return;
@@ -462,7 +465,7 @@
     m.mesh.transparent = on; m.mesh.opacity = on ? 0.18 : 1; m.mesh.depthWrite = !on; m.mesh.needsUpdate = true;
     m.edge.opacity = on ? 0.25 : CLASSES.bin.edgeOp;
   }
-  ['frame', 'panel', 'roller', 'bin'].forEach((c) => $('t-' + c).addEventListener('change', (e) => { vis[c] = e.target.checked; syncVis(); }));
+  ['frame', 'panel', 'roller', 'bin', 'load'].forEach((c) => $('t-' + c).addEventListener('change', (e) => { vis[c] = e.target.checked; syncVis(); }));
   $('t-edge').addEventListener('change', (e) => { edgesOn = e.target.checked; syncVis(); });
   $('t-ghost').addEventListener('change', applyGhost);
 
@@ -508,9 +511,13 @@
       return sq ? ['โปรไฟล์อลูมิเนียม ' + sq + '×' + sq + ' / 铝型材 ' + sq + '×' + sq, 'ท่อนเดี่ยว / 单根型材']
                 : ['ชิ้นส่วนโครง / 框架零件', ''];
     }
-    if (p.c === 'panel') return ['แผ่นท็อป / 台面板', ''];
+    if (p.c === 'panel') {                       // thinnest axis pointing up = a top, otherwise a side plate
+      return Math.abs(p.o[10]) > 0.7 ? ['แผ่นท็อป / 台面板', ''] : ['แผ่นข้าง / 侧板', ''];
+    }
+    if (p.c === 'load') return ['ชิ้นงานบนชั้น / 货物', 'ไม่ใช่ส่วนของโครง / 非货架结构'];
     if (p.c === 'roller') {
-      if (L > 100) return ['รางลูกกลิ้ง (ตัวราง) / 滚轮条', 'ความยาวตามแนวเอียง / 沿斜面长度'];
+      const sloped = Math.abs(p.o[4]) > 0.02;    // length axis tilts up or down
+      if (L > 100) return ['รางลูกกลิ้ง (ตัวราง) / 滚轮条', sloped ? 'ความยาวตามแนวเอียง / 沿斜面长度' : ''];
       if (H > 20) return ['ลูกกลิ้งพลาสติก / 塑料滚轮', ''];
       return ['แกนลูกกลิ้ง / 滚轮轴', ''];
     }

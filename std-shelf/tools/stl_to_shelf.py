@@ -17,9 +17,11 @@ How parts are found
      clips) becomes separate pieces.
   3. Each piece is sorted into a group the viewer can toggle:
        roller : roller wheels (~40 x 40 x 25 mm), axles (~37 x 4 x 4 mm), and any channel that
-                holds 5 or more wheels (the track body)
+                holds the centres of 5 or more wheels (the track body)
        bin    : a plastic box (smallest side over 250 mm, largest up to 700 mm) and every part inside it
-       panel  : flat plates such as a table top (<= 25 mm thick, both other sides >= 400 mm)
+       panel  : flat plates such as a table top or side plate (<= 25 mm thick, other sides >= 400 mm)
+       load   : something bulky sitting on the rack that is not a box, e.g. a stack of foam
+                (a non-bar piece whose smallest side is over 250 mm)
        frame  : everything else (aluminium profiles, brackets)
   4. Pieces that belong together move together when the viewer explodes the model:
      a box with its parts, a roller track with its wheels and axles. Every other piece moves alone.
@@ -27,7 +29,7 @@ How parts are found
      when that is smaller (a sloped roller track), so lengths are true lengths.
 
 model.bin  : little-endian float32 triangles (x, y, z per vertex), Y up, centred on the floor,
-             sorted by group (frame, panel, roller, bin) then by explode unit; each piece contiguous.
+             sorted by group (frame, panel, roller, bin, load) then by explode unit; each piece contiguous.
 parts.json : {"unit": "cm", "extent_mm": [depth, length, height], "tris": N, "parts": [part, ...]}
   part = {"c": group, "s": first triangle, "n": triangle count,
           "d": [length, width, height] in mm (largest first),
@@ -45,9 +47,9 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from stl import mesh as stlmesh
 
-GROUPS = ("frame", "panel", "roller", "bin")
+GROUPS = ("frame", "panel", "roller", "bin", "load")
 COLORS = {"frame": (0.76, 0.78, 0.81), "panel": (0.89, 0.87, 0.83),
-          "roller": (0.23, 0.25, 0.28), "bin": (0.18, 0.31, 0.85)}
+          "roller": (0.23, 0.25, 0.28), "bin": (0.18, 0.31, 0.85), "load": (0.94, 0.89, 0.71)}
 
 
 # ---------------------------------------------------------------- mesh helpers
@@ -137,11 +139,22 @@ def split_frame(tri, min_len=8.0, max_cross=4.3, min_cross=1.5, tol=0.05):
         upd = hit & (vol < best)
         owner[upd], best[upd] = b, vol
     pieces = [np.where(owner == b)[0] for b in range(len(bars)) if (owner == b).any()]
+    n_bars = len(pieces)
     rest = np.where(owner == -1)[0]
     if len(rest):
         k, lab = components(tri[rest])
         pieces += [rest[lab == i] for i in range(k)]
-    return pieces
+    return pieces, n_bars
+
+
+def leftover_group(size):
+    """Group for a piece of a frame mesh that is not a straight bar."""
+    s = np.sort(size)
+    if s[0] <= 2.5 and s[1] >= 40:
+        return "panel"                              # a plate fixed to the frame
+    if s[0] > 25:
+        return "load"                               # something bulky resting on it (a stack of foam)
+    return "frame"                                  # brackets, clips, hooks
 
 
 # ---------------------------------------------------------------- measuring box
@@ -219,6 +232,10 @@ def main(stl_path, out_dir):
     # 1. group per connected mesh
     bins = [i for i in range(k) if is_box(size[i])]
     wheels = [i for i in range(k) if kind[i] == "wheel"]
+
+    def holds(j, i, tol=0.5):                       # centre of mesh i lies inside the box of mesh j
+        return bool(np.all(centre[i] >= box[j][0] - tol) and np.all(centre[i] <= box[j][1] + tol))
+
     group, parent = {}, {}
     for i in range(k):
         if kind[i]:
@@ -231,23 +248,25 @@ def main(stl_path, out_dir):
                 group[i], parent[i] = "bin", holder
             elif np.sort(size[i])[0] <= 2.5 and np.sort(size[i])[1] >= 40:
                 group[i] = "panel"
-            elif sum(inside(*box[w], *box[i], 0.5) for w in wheels) >= 5:
-                group[i] = "roller"                # track body holding the wheels
+            elif sum(holds(i, w) for w in wheels) >= 5:
+                group[i] = "roller"                # track body holding the wheels (wheels may stick out)
             else:
                 group[i] = "frame"
     tracks = [i for i in range(k) if group[i] == "roller" and not kind[i]]
     for i in range(k):                              # wheels and axles -> their track body
         if kind[i]:
-            holder = nearest(i, [j for j in tracks if inside(*box[i], *box[j], 2.5)])
+            holder = nearest(i, [j for j in tracks if holds(j, i)])
             if holder is not None:
                 parent[i] = holder
 
-    # 2. pieces (frame meshes are split into single bars)
+    # 2. pieces (frame meshes are split into single bars; what is left is grouped by its shape)
     pieces = []                                     # (group, unit head comp, triangle indices)
     for i in range(k):
         if group[i] == "frame":
-            for sub in split_frame(tri[comp_idx[i]]):
-                pieces.append(("frame", ("piece", i, int(sub[0])), comp_idx[i][sub]))
+            subs, n_bars = split_frame(tri[comp_idx[i]])
+            for n, sub in enumerate(subs):
+                g = "frame" if n < n_bars else leftover_group(np.subtract(*aabb(tri[comp_idx[i][sub]])[::-1]))
+                pieces.append((g, ("piece", i, int(sub[0])), comp_idx[i][sub]))
         else:
             pieces.append((group[i], ("comp", parent.get(i, i)), comp_idx[i]))
 

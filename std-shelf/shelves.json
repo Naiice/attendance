@@ -18,5 +18,25 @@
     "profile": "Aluminium 40×40",
     "folder": "std-shelf/table-1-tray/",
     "updated": "2026-12-01"
+  },
+  {
+    "id": "foam-rack-wac",
+    "name": "Foam Rack WAC",
+    "type": "Roller Rack",
+    "desc_th": "ชั้นวางลูกกลิ้ง 5 ราง สำหรับวางกองแผ่นโฟม WAC",
+    "desc_zh": "5条滚轮条货架，用于放置WAC泡棉堆",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/foam-rack-wac/",
+    "updated": "2026-12-02"
+  },
+  {
+    "id": "table-pe-bag",
+    "name": "Table for PE Bag",
+    "type": "Work Table",
+    "desc_th": "โต๊ะวางกล่องชิ้นส่วน 2 ใบ พร้อมแผงด้านข้างสำหรับถุง PE",
+    "desc_zh": "工作台，放置2个零件箱，侧面带PE袋板",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/table-pe-bag/",
+    "updated": "2026-12-02"
   }
 ]
