@@ -12,6 +12,7 @@
   if (document.getElementById('haier-modern-sidebar')) return;
 
   var STORAGE_EXPANDED = 'haier-dock-expanded';
+  var STORAGE_DOCK_Y = 'haier-dock-y';   // dock centre as a share of the window height (0..1)
   var SIX_S_URL = 'https://naiice.github.io/6SFA/';
 
   /* ---------- Detect current host page ---------- */
@@ -196,6 +197,44 @@
     }
 
     /* Expanded Mode */
+    /* Drag handle: slide the dock up or down so it does not cover the page */
+    .hmd-grip {
+      width: 100%;
+      height: 18px;
+      margin: -4px 0 -4px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+    .hmd-grip:hover,
+    .hmd-grip:focus-visible {
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.08);
+      outline: none;
+    }
+    .hmd-grip svg {
+      width: 22px;
+      height: 8px;
+    }
+    .hmd-dock.is-dragging,
+    .hmd-dock.is-dragging .hmd-grip {
+      cursor: grabbing;
+    }
+    .hmd-dock.is-dragging {
+      box-shadow:
+        0 26px 60px rgba(2, 6, 23, 0.55),
+        0 0 32px -4px var(--hmd-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
     .hmd-dock.is-expanded {
       width: 294px;
       align-items: stretch;
@@ -748,6 +787,9 @@
     }
 
     @media (max-width: 768px) {
+      .hmd-grip {
+        display: none;                  /* the phone drawer opens from the menu button instead */
+      }
       .hmd-mobile-fab {
         display: flex;
       }
@@ -855,6 +897,13 @@
     }).join('');
 
     dock.innerHTML =
+      '<button type="button" class="hmd-grip" id="hmdGrip" title="ลากเพื่อเลื่อนแถบเมนูขึ้น-ลง (ดับเบิลคลิกเพื่อกลับตรงกลาง)" ' +
+        'aria-label="เลื่อนแถบเมนูขึ้นหรือลง ใช้ลูกศรขึ้นลงได้">' +
+        '<svg viewBox="0 0 22 8" fill="currentColor" aria-hidden="true">' +
+          '<circle cx="3" cy="2" r="1.4"/><circle cx="8" cy="2" r="1.4"/><circle cx="14" cy="2" r="1.4"/><circle cx="19" cy="2" r="1.4"/>' +
+          '<circle cx="3" cy="6" r="1.4"/><circle cx="8" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="19" cy="6" r="1.4"/>' +
+        '</svg>' +
+      '</button>' +
       '<div class="hmd-head">' +
         '<a href="./index.html" class="hmd-brand" style="--item-accent:#818cf8;--item-glow:rgba(99,102,241,0.45)">' +
           '<div class="hmd-brand-orb">' +
@@ -1066,6 +1115,69 @@
       }
     });
     window.addEventListener('resize', function () { moveIndicatorTo(activeId); });
+
+    /* Drag the dock up / down by its grip; the position is remembered per browser */
+    var grip = document.getElementById('hmdGrip');
+    var dockY = null;                     // centre as a share of window height, null = middle
+
+    function placeDock() {
+      if (dockY == null || window.innerWidth <= 768) { dock.style.top = ''; return; }
+      var half = dock.offsetHeight / 2 + 8;
+      var y = Math.min(Math.max(dockY * window.innerHeight, half), window.innerHeight - half);
+      dock.style.top = Math.round(y) + 'px';
+    }
+    function saveDockY() {
+      try {
+        if (dockY == null) localStorage.removeItem(STORAGE_DOCK_Y);
+        else localStorage.setItem(STORAGE_DOCK_Y, String(Math.round(dockY * 1000) / 1000));
+      } catch (_) {}
+    }
+    try {
+      var savedY = parseFloat(localStorage.getItem(STORAGE_DOCK_Y));
+      if (savedY >= 0 && savedY <= 1) dockY = savedY;
+    } catch (_) {}
+    placeDock();
+    window.addEventListener('resize', placeDock);
+
+    var drag = null;
+    grip.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      var r = dock.getBoundingClientRect();
+      drag = { id: ev.pointerId, offset: ev.clientY - (r.top + r.height / 2) };
+      dock.classList.add('is-dragging');
+      try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
+      ev.preventDefault();
+    });
+    grip.addEventListener('pointermove', function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      dockY = (ev.clientY - drag.offset) / window.innerHeight;
+      placeDock();
+    });
+    function endDrag(ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      drag = null;
+      dock.classList.remove('is-dragging');
+      /* keep the share that matches where the dock actually stopped */
+      var r = dock.getBoundingClientRect();
+      dockY = (r.top + r.height / 2) / window.innerHeight;
+      saveDockY();
+      setTimeout(function () { moveIndicatorTo(activeId); }, 30);
+    }
+    grip.addEventListener('pointerup', endDrag);
+    grip.addEventListener('pointercancel', endDrag);
+    grip.addEventListener('dblclick', function () {
+      dockY = null; placeDock(); saveDockY();
+    });
+    grip.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      ev.preventDefault();
+      var r = dock.getBoundingClientRect();
+      dockY = (r.top + r.height / 2 + (ev.key === 'ArrowUp' ? -24 : 24)) / window.innerHeight;
+      placeDock();
+      var r2 = dock.getBoundingClientRect();
+      dockY = (r2.top + r2.height / 2) / window.innerHeight;
+      saveDockY();
+    });
   }
 
   if (document.readyState === 'loading') {
