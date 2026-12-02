@@ -125,22 +125,67 @@
   .tag { position: absolute; right: 12px; bottom: 12px; font-family: var(--mono); font-size: 11px; color: var(--s-ink-3);
     background: var(--s-card); border: 1px solid var(--s-line); border-radius: 8px; padding: 4px 8px; }
 
-  @media (max-width: 768px) {
-    html, body { height: auto; }
-    .shell { height: auto; grid-template-columns: minmax(0, 1fr); padding: 12px; }
-    .main { order: -1; }
-    .stage { flex: none; height: 58vh; min-height: 320px; }
-    .model-bar { flex-direction: column; align-items: stretch; gap: 6px; }
-    .model-bar-label { padding: 2px 6px 0; }
-    .model-tab img { width: 52px; height: 40px; }
-    .panel { overflow: visible; padding-bottom: 90px; }
+  /* Phones (also a portrait touch screen in "desktop site" mode): split screen.
+     Top: model menu + 3D view. Bottom: the menu panel, which scrolls on its own. */
+  @media (max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px) {
+    html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    html body { padding-left: 0 !important; }   /* sidebar.js pads body on wide screens */
+    .shell {
+      height: 100vh; height: 100dvh; gap: 8px;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr);
+      padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px));
+    }
+    .main { order: -1; gap: 8px; }
+    .stage { flex: 1; height: auto; min-height: 0; border-radius: 18px; }
+    .tag { right: 8px; bottom: 8px; }
+
+    .model-bar { padding: 6px; gap: 6px; border-radius: 16px; }
+    .model-bar-label { display: none; }
+    .models { gap: 6px; }
+    .model-tab { padding: 4px 10px 4px 4px; gap: 8px; border-radius: 12px; }
+    .model-tab img { width: 44px; height: 34px; border-radius: 8px; }
+    .model-tab b { font-size: 13px; }
+    .model-tab span { font-size: 11px; }
+
+    /* bottom sheet */
+    .panel {
+      position: relative; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+      border-radius: 18px; gap: 14px; padding: 18px 14px calc(150px + env(safe-area-inset-bottom, 0px));
+    }
+    .panel::before {                       /* grab handle look */
+      content: ""; position: absolute; top: 7px; left: 50%; width: 40px; height: 4px; margin-left: -20px;
+      border-radius: 2px; background: var(--s-line);
+    }
+    .panel .brand { display: none; }       /* the model name is already on the menu bar */
+    #sec-pick { order: 1; }                /* what you tapped comes first */
+    #sec-explode { order: 2; }
+    #sec-views { order: 3; }
+    #sec-parts { order: 4; }
+    #sec-about { order: 5; }
+    #sec-dims { order: 6; }
+    #sec-help { order: 7; }
+    .pick { min-height: 0; }
+    .views button { padding: 9px 4px; }
+
+    /* sidebar.js menu button and the theme button sit bottom-left, over the menu panel;
+       move them to the top-right corner of the 3D view instead */
+    html body .hmd-mobile-fab {
+      top: calc(max(8px, env(safe-area-inset-top, 0px)) + 82px); bottom: auto;
+      left: auto; right: calc(max(8px, env(safe-area-inset-right, 0px)) + 10px);
+    }
+    html body .g-theme-btn {
+      top: calc(max(8px, env(safe-area-inset-top, 0px)) + 136px) !important; bottom: auto !important;
+      left: auto !important; right: calc(max(8px, env(safe-area-inset-right, 0px)) + 10px) !important;
+    }
+    .tg { padding: 7px 0; }               /* bigger touch rows */
   }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
 </style>
 </head>
 <body>
 <div class="shell">
-  <aside class="panel">
+  <aside class="panel" id="panel">
     <header class="brand">
       <div class="brand-ic" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v18M20 3v18M4 9h16M4 15h16"/><rect x="7" y="11" width="5" height="4" rx=".8" fill="currentColor" fill-opacity=".35"/><rect x="12.5" y="5" width="5" height="4" rx=".8" fill="currentColor" fill-opacity=".35"/></svg>
@@ -151,14 +196,14 @@
       </div>
     </header>
 
-    <section>
+    <section id="sec-about">
       <p class="label">โมเดลที่เปิดอยู่ / 当前型号</p>
       <p class="about-name" id="aboutName">—</p>
       <p class="about-type" id="aboutType"></p>
       <p class="about" id="about"></p>
     </section>
 
-    <section>
+    <section id="sec-dims">
       <p class="label">ขนาดโดยรวม / 外形尺寸 (mm)</p>
       <div class="dims">
         <div class="dim"><b id="dL">—</b><span>ยาว / 长</span></div>
@@ -167,7 +212,7 @@
       </div>
     </section>
 
-    <section>
+    <section id="sec-views">
       <p class="label">มุมมอง / 视图</p>
       <div class="views">
         <button type="button" id="v-iso" data-view="iso" aria-pressed="true">มุมเอียง<br>等轴</button>
@@ -179,7 +224,7 @@
       </div>
     </section>
 
-    <section>
+    <section id="sec-explode">
       <p class="label">แยกชิ้นส่วน / 爆炸视图</p>
       <div class="explode">
         <input type="range" id="x-explode" min="0" max="100" value="0" aria-label="ระยะแยกชิ้นส่วน / 爆炸距离">
@@ -188,7 +233,7 @@
       </div>
     </section>
 
-    <section>
+    <section id="sec-parts">
       <p class="label">แสดงชิ้นส่วน / 显示部件</p>
       <div class="toggles">
         <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครงอลูมิเนียม / 铝型材<span class="n" id="n-frame"></span></label>
@@ -201,12 +246,12 @@
       </div>
     </section>
 
-    <section>
+    <section id="sec-pick">
       <p class="label">ชิ้นที่เลือก / 选中部件</p>
       <div class="pick" id="pick" aria-live="polite"></div>
     </section>
 
-    <ul class="help">
+    <ul class="help" id="sec-help">
       <li>ลากเพื่อหมุน · 拖动旋转</li>
       <li>สกรอลล์ / ถ่าง 2 นิ้ว เพื่อซูม · 滚轮或双指缩放</li>
       <li>คลิกขวาลาก / ลาก 2 นิ้ว เพื่อเลื่อน · 右键或双指平移</li>
@@ -236,7 +281,9 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (v) => Math.round(v).toLocaleString('en-US');
   const stage = $('stage'), canvas = $('c');
-  const EMPTY_PICK = '<p class="empty">แตะหรือคลิกที่ชิ้นงานเพื่อดูขนาด<br>点击部件查看尺寸</p>';
+  // same condition as the split-screen CSS
+  const PHONE = matchMedia('(max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px)');
+  const EMPTY_PICK ='<p class="empty">แตะหรือคลิกที่ชิ้นงานเพื่อดูขนาด<br>点击部件查看尺寸</p>';
   $('pick').innerHTML = EMPTY_PICK;
 
   /* ---------- three.js scene ---------- */
@@ -542,6 +589,7 @@
     const meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = 'แบบเดียวกันทั้งหมด ' + same + ' ชิ้น / 同型共 ' + same + ' 件' + (note ? ' · ' + note : '');
     $('pick').replaceChildren(h, lwh, meta);
+    if (PHONE.matches) $('panel').scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
   }
   canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', (e) => {
