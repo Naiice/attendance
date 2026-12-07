@@ -573,7 +573,7 @@ const CONFIG = {
     // Sheet 2: downtime
     DOWN_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSbJ163PgDJVeUZpGSd9fH7_WVSC7hYkGmlX3ZANvgujMZZqE8JamJXmeu4zd4fqJgts16MctXQmtTQ/pub?gid=1603492365&single=true&output=csv",
     REFRESH_MS: 60000,   // auto refresh every 60 s
-    LINE_COUNT: 11,      // number of lines: 1# ... 11#  (increase to add more)
+    LINE_COUNT: 12,      // number of lines: 1# ... 12#  (increase to add more)
     GOOD: 100,           // rate >= 100%  -> On target
     WARN: 80             // rate >= 80%   -> Watch, below -> Behind
 };
@@ -598,7 +598,7 @@ const compactFmt = new Intl.NumberFormat('en', { notation: 'compact', maximumFra
 const pad = n => String(n).padStart(2, '0');
 const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;   // local date (not UTC)
 const lineNum = l => parseInt(l, 10) || 0;
-const byLine = (a, b) => lineNum(a) - lineNum(b);                                         // 1#, 2#, ... 10#, 11#
+const byLine = (a, b) => lineNum(a) - lineNum(b);                                         // 1#, 2#, ... 11#, 12#
 const rateOf = (p, a) => p > 0 ? (a / p) * 100 : null;
 const statusOf = r => r == null ? 'none' : r >= CONFIG.GOOD ? 'good' : r >= CONFIG.WARN ? 'warn' : 'bad';
 const STATUS_SHORT = { good: 'On target', warn: 'Watch', bad: 'Behind', none: 'No plan' };
@@ -1063,7 +1063,7 @@ function renderDowntime() {
         }
     });
 
-    // 4) Category mix by line (stacked) — numeric line order: 1#, 2#, ... 10#, 11#
+    // 4) Category mix by line (stacked) — numeric line order: 1#, 2#, ... 11#, 12#
     const lineKeys = Object.keys(line).sort(byLine);
     mk('dtLine', $('dtLineCanvas'), {
         type: 'bar',
