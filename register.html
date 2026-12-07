@@ -291,7 +291,7 @@
 </div>
 
 <script>
-  const API_URL   = localStorage.getItem('gasApiUrl') || (typeof GAS_API_URL !== 'undefined' ? GAS_API_URL : '');
+  const API_URL   = (typeof SUPABASE_URL !== 'undefined') ? SUPABASE_URL : '';
   const video     = document.getElementById('video');
   const statusDiv = document.getElementById('status');
   const btnSave   = document.getElementById('btnSave');
@@ -315,7 +315,7 @@
     if (!id) { box.innerText = ''; return; }
     box.innerHTML = '<span style="color:#94a3b8">กำลังค้นหา...</span>';
     try {
-      const data = await fetch(API_URL + '?action=lookupEmployee&id=' + encodeURIComponent(id)).then(r => r.json());
+      const data = await supabaseRpc('lookup_employee', { p_id: id });
       if (data.success) {
         employee = { id: data.id, name: data.name };
         box.innerHTML = '<span class="msg-success">✅ ' + escapeHtml(data.name) + ' (' + escapeHtml(data.id) + ')</span>';
@@ -400,11 +400,7 @@
     const descriptorArray = Array.from(detection.descriptor);
 
     try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'registerUser', id: employee.id, name: employee.name, faceDescriptor: descriptorArray })
-      });
-      const data = await res.json();
+      const data = await supabaseRpc('register_face', { p_employee_id: employee.id, p_descriptor: descriptorArray });
       if (!data.success) throw new Error(data.message || data.error || 'เซิร์ฟเวอร์ไม่ยืนยันการบันทึก');
 
       saveCounter++;

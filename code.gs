@@ -3,7 +3,8 @@
 //  และระบบ FA-Stock Management (แก้ไขปัญหาคอขวดแบบ 100%)
 //
 //  อัปเดต 07/12/2026: ผูกใบหน้ากับรหัสพนักงาน (แก้ปัญหาชื่อซ้ำบันทึกผิดคน)
-//  หลังวางโค้ดและ Deploy แล้ว ให้รันฟังก์ชัน backfillUserIds หนึ่งครั้ง
+//  อัปเดต 07/12/2026: หน้าสแกน/ลงทะเบียนใช้ Supabase แล้ว ดูส่วน "ซิงก์ Supabase" ท้ายไฟล์
+//    ตั้งค่า Script Properties: SUPABASE_SECRET_KEY แล้วรัน setupSupabaseSync หนึ่งครั้ง
 // ============================================================
 
 // ⭐️ ใช้ Sheet ID เดิมตามที่คุณต้องการ
@@ -993,6 +994,8 @@ function saveConfig(lat, lng, radius) {
   sheet.getRange('B2').setValue(lat);
   sheet.getRange('B3').setValue(lng);
   sheet.getRange('B4').setValue(radius);
+  try { supabaseCall_('sync_gps', { p_lat: Number(lat) || 0, p_lng: Number(lng) || 0, p_radius: Number(radius) || 0 }); }
+  catch (err) { console.warn('Supabase GPS sync failed: ' + err); }
   return { success: true, message: 'บันทึกการตั้งค่าพิกัดเรียบร้อย' };
 }
 
@@ -1175,4 +1178,126 @@ function haierAnnouncementRpc(data) {
 }
 function announcementManagerHtml_() {
   return "<!doctype html><html lang=\"th\"><head><meta charset=\"UTF-8\"><base target=\"_top\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>จัดการข่าวสาร Haier</title><link href=\"https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap\" rel=\"stylesheet\"><style>\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n\n    body {\n      font-family: 'Sarabun', sans-serif;\n      min-height: 100vh;\n      background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 50%, #0d1b2a 100%);\n      color: #e2e8f0;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      padding: 28px 16px 60px;\n      position: relative;\n    }\n\n    body::before {\n      content: '';\n      position: fixed;\n      width: 400px; height: 400px;\n      background: #06b6d4;\n      border-radius: 50%;\n      filter: blur(100px);\n      opacity: 0.08;\n      top: -100px; right: -100px;\n      pointer-events: none; z-index: 0;\n    }\n\n    .container {\n      width: 100%;\n      max-width: 500px;\n      position: relative; z-index: 1;\n      animation: fadeIn 0.5s ease;\n    }\n\n    /* Header */\n    .page-header { margin-bottom: 24px; }\n    .back-btn {\n      display: inline-flex; align-items: center; gap: 6px;\n      color: #64748b; text-decoration: none; font-size: 0.88em;\n      padding: 6px 12px; border-radius: 20px;\n      background: rgba(255,255,255,0.06);\n      border: 1px solid rgba(255,255,255,0.1);\n      transition: all 0.25s ease;\n      margin-bottom: 14px;\n    }\n    .back-btn:hover { color: #e2e8f0; background: rgba(255,255,255,0.1); }\n\n    h2 {\n      font-size: 1.6em; font-weight: 700;\n      background: linear-gradient(135deg, #a5b4fc, #e2e8f0);\n      -webkit-background-clip: text;\n      -webkit-text-fill-color: transparent;\n      background-clip: text;\n      margin-bottom: 4px;\n    }\n    .page-subtitle { font-size: 0.83em; color: #64748b; }\n\n    /* Card */\n    .card {\n      background: rgba(255,255,255,0.05);\n      border: 1px solid rgba(255,255,255,0.1);\n      border-radius: 20px;\n      padding: 24px 22px;\n      backdrop-filter: blur(16px);\n      -webkit-backdrop-filter: blur(16px);\n      margin-bottom: 16px;\n    }\n\n    .section-header {\n      display: flex; align-items: center; gap: 10px;\n      margin-bottom: 18px;\n      padding-bottom: 14px;\n      border-bottom: 1px solid rgba(255,255,255,0.07);\n    }\n    .section-icon {\n      width: 36px; height: 36px; border-radius: 10px;\n      display: flex; align-items: center; justify-content: center;\n      font-size: 17px;\n    }\n    .section-icon.indigo  { background: rgba(99,102,241,0.2); }\n    .section-icon.cyan    { background: rgba(6,182,212,0.2);  }\n    .section-icon.gray    { background: rgba(148,163,184,0.2); font-size: 22px; width: 60px; height: 60px; margin: 0 auto 16px; border-radius: 50%; }\n    .section-title-text { font-weight: 600; font-size: 0.95em; color: #c7d2fe; }\n\n    /* Inputs */\n    label {\n      display: block; font-size: 0.82em; font-weight: 600;\n      color: #94a3b8; margin-bottom: 6px; letter-spacing: 0.03em;\n    }\n    input {\n      width: 100%;\n      padding: 12px 14px;\n      background: rgba(255,255,255,0.06);\n      border: 1px solid rgba(255,255,255,0.12);\n      border-radius: 12px;\n      color: #e2e8f0;\n      font-size: 14px;\n      font-family: 'Sarabun', sans-serif;\n      outline: none;\n      transition: all 0.3s ease;\n      margin-bottom: 14px;\n    }\n    input::placeholder { color: #334155; }\n    input:focus {\n      border-color: rgba(99,102,241,0.5);\n      background: rgba(99,102,241,0.07);\n      box-shadow: 0 0 0 3px rgba(99,102,241,0.12);\n    }\n    .note {\n      font-size: 0.78em; color: #475569;\n      margin-top: -10px; margin-bottom: 14px; line-height: 1.5;\n    }\n\n    /* Buttons */\n    .btn {\n      border: none; border-radius: 12px; cursor: pointer;\n      font-family: 'Sarabun', sans-serif; font-size: 15px; font-weight: 600;\n      padding: 13px; width: 100%;\n      transition: all 0.3s ease;\n      display: flex; align-items: center; justify-content: center; gap: 8px;\n    }\n    .btn-get-loc {\n      background: linear-gradient(135deg, #0891b2, #06b6d4);\n      color: white;\n      box-shadow: 0 4px 15px rgba(6,182,212,0.3);\n      margin-bottom: 18px;\n    }\n    .btn-get-loc:hover {\n      box-shadow: 0 6px 25px rgba(6,182,212,0.45);\n      transform: translateY(-1px);\n    }\n    .btn-save {\n      background: linear-gradient(135deg, #10b981, #059669);\n      color: white;\n      box-shadow: 0 4px 20px rgba(16,185,129,0.3);\n      font-size: 16px; padding: 15px;\n    }\n    .btn-save:hover {\n      box-shadow: 0 8px 30px rgba(16,185,129,0.5);\n      transform: translateY(-2px);\n    }\n    .btn-auth {\n      background: linear-gradient(135deg, #6366f1, #4f46e5);\n      color: white;\n      box-shadow: 0 4px 20px rgba(99,102,241,0.3);\n    }\n    .btn-auth:hover {\n      box-shadow: 0 8px 30px rgba(99,102,241,0.5);\n      transform: translateY(-2px);\n    }\n\n    .btn-back {\n      display: flex; align-items: center; justify-content: center; gap: 8px;\n      padding: 13px; width: 100%; border-radius: 12px;\n      background: transparent;\n      border: 1px solid rgba(255,255,255,0.12);\n      color: #64748b; font-size: 15px; font-weight: 600;\n      font-family: 'Sarabun', sans-serif;\n      text-decoration: none; cursor: pointer;\n      transition: all 0.25s ease;\n      margin-top: 10px;\n    }\n    .btn-back:hover { color: #e2e8f0; border-color: rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); }\n\n    .input-row {\n      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;\n    }\n\n    #msg, #auth-msg {\n      margin-top: 14px; min-height: 22px;\n      font-size: 0.9em; font-weight: 600;\n      text-align: center;\n    }\n    .msg-success { color: #34d399; }\n    .msg-error   { color: #f87171; }\n\n    /* Layout Sections */\n    #main-content { display: none; }\n    #auth-screen { text-align: center; max-width: 400px; margin-top: 5vh; }\n\n    /* Animation */\n    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }\n  \n    #announcement-admin textarea,#announcement-admin select{width:100%;padding:12px;border:1px solid #ffffff30;border-radius:10px;background:#14283d;color:#e2e8f0;font:inherit;margin-bottom:10px}\n    #announcement-admin .news-switch{display:flex;align-items:center;gap:12px;font-size:1em;color:#a7f3d0;margin-bottom:18px}\n    #announcement-admin input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:#06b6d4}\n    #announcement-admin fieldset:disabled{opacity:.5}button:disabled{opacity:.5;cursor:wait}\n    @media(max-width:500px){#announcement-admin .input-row{display:block}}\n  </style></head><body><main class=\"container\"><h2>📢 ข่าวสาร Haier</h2><p class=\"note\">หน้าจัดการข่าวสารโดยตรง • หลังบันทึก กลับไปรีเฟรชหน้า Dashboard เพื่อดูผล</p>  <section class=\"card\" id=\"announcement-admin\">\n    <div class=\"section-header\"><div class=\"section-icon cyan\">📢</div><span class=\"section-title-text\">จัดการข่าวสาร / Pop-up</span></div>\n    <p class=\"note\">แก้ไขประกาศส่วนกลางสำหรับผู้เข้าเว็บทุกเครื่อง รองรับรูป ข้อความ หรือทั้งสองอย่าง</p>\n    <label for=\"news-password\">รหัสจัดการข่าวสาร</label>\n    <input id=\"news-password\" type=\"password\" autocomplete=\"off\" placeholder=\"รหัสที่ตั้งไว้ใน Script Properties\">\n    <button type=\"button\" class=\"btn btn-get-loc\" id=\"news-load\">🔄 โหลดประกาศล่าสุด</button>\n    <p class=\"note\">ใช้รหัส ANNOUNCEMENT_ADMIN_PASSWORD ที่ตั้งใน Apps Script รหัสนี้ไม่ถูกบันทึกลงเครื่อง</p>\n    <fieldset id=\"news-fields\" disabled style=\"border:0;padding:0;margin-top:20px;min-width:0\">\n      <label class=\"news-switch\"><input id=\"news-enabled\" type=\"checkbox\"> เปิด Pop-up ข่าวสาร</label>\n      <label for=\"news-title\">หัวข้อ (ไม่บังคับ)</label><input id=\"news-title\" maxlength=\"160\" placeholder=\"เช่น แจ้งแผนการทำงานประจำสัปดาห์\">\n      <label for=\"news-message\">ข้อความ</label><textarea id=\"news-message\" rows=\"5\" maxlength=\"6000\" placeholder=\"ใส่ข้อความประกาศ หรือเว้นว่างหากใช้รูปอย่างเดียว\"></textarea>\n      <label for=\"news-file\">อัปโหลดรูปประชาสัมพันธ์</label><input id=\"news-file\" type=\"file\" accept=\"image/png,image/jpeg,image/webp\">\n      <p class=\"note\">PNG / JPG / WebP ไม่เกิน 10 MB ระบบย่อรูปให้ก่อนบันทึก (ไม่เก็บไฟล์รูปต้นฉบับ)</p>\n      <label for=\"news-image-url\">หรือใช้ลิงก์รูป HTTPS ที่เปิดดูได้โดยไม่ต้องลงชื่อเข้าใช้</label><input id=\"news-image-url\" type=\"url\" placeholder=\"https://.../poster.jpg\">\n      <img id=\"news-thumb\" alt=\"ตัวอย่างรูปประกาศ\" hidden style=\"width:100%;max-height:260px;object-fit:contain;margin:12px 0;border-radius:12px;background:#fff\">\n      <p id=\"news-image-info\" class=\"note\"></p>\n      <button type=\"button\" class=\"btn-back\" id=\"news-remove-image\">ลบรูปออกจากประกาศ</button>\n      <label for=\"news-frequency\">ความถี่ในการแสดง</label><select id=\"news-frequency\"><option value=\"always\">ทุกครั้งที่เปิดหรือรีเฟรชหน้าเว็บ</option><option value=\"daily\">วันละครั้งต่อเบราว์เซอร์ (เวลาไทย)</option></select>\n      <p class=\"note\">เมื่อบันทึกประกาศฉบับใหม่ ผู้ใช้จะเห็นอีกครั้ง แม้เคยอ่านวันนี้แล้ว</p>\n      <div class=\"input-row\"><div><label for=\"news-start\">เริ่มแสดง (เวลาไทย)</label><input id=\"news-start\" type=\"datetime-local\"></div><div><label for=\"news-end\">สิ้นสุด (เวลาไทย)</label><input id=\"news-end\" type=\"datetime-local\"></div></div>\n      <p class=\"note\">เว้นว่าง = ไม่จำกัดเวลา • ปิดสวิตช์แล้วกดบันทึกเพื่อหยุดแสดงเมื่อผู้ใช้เปิดหน้าเว็บครั้งถัดไป</p>\n      <button type=\"button\" class=\"btn btn-get-loc\" id=\"news-preview\">👁 ดูตัวอย่าง</button>\n      <button type=\"button\" class=\"btn btn-save\" id=\"news-save\">📢 บันทึกข่าวสาร</button>\n    </fieldset>\n    <p id=\"news-status\" role=\"status\" aria-live=\"polite\" class=\"note\">เชื่อมต่อโดยตรงกับ Apps Script • ใส่รหัสแล้วโหลดประกาศล่าสุด</p>\n  </section>\n</main><script>(() => {\n  'use strict';\n  async function request(action, body) {\n    if (!['getAnnouncementAdmin','saveAnnouncement'].includes(action)) throw new Error('คำขอนี้ไม่รองรับ');\n    if (typeof google === 'undefined' || !google.script || !google.script.run) throw new Error('กรุณาเปิดหน้าจัดการผ่าน Apps Script จากหน้าตั้งค่าระบบ');\n    return new Promise((resolve,reject)=>{\n      let finished=false;\n      const timer=setTimeout(()=>{finished=true;reject(new Error('หมดเวลารอ กรุณาโหลดประกาศล่าสุดเพื่อตรวจสอบก่อนบันทึกซ้ำ'));},45000);\n      google.script.run\n        .withSuccessHandler(data=>{if(finished)return;finished=true;clearTimeout(timer);if(data && data.success===true)resolve(data);else reject(new Error(data && (data.message||data.error)||'คำขอไม่สำเร็จ'));})\n        .withFailureHandler(error=>{if(finished)return;finished=true;clearTimeout(timer);reject(new Error(error && error.message || 'เชื่อมต่อ Apps Script ไม่สำเร็จ'));})\n        .haierAnnouncementRpc({action,...body});\n    });\n  }\n  const labels = {\n    th:['ข่าวประชาสัมพันธ์','ปิด','อ่านข่าวสาร','ไม่สามารถแสดงรูปได้','ตัวอย่างประกาศ'],\n    en:['Announcements','Close','Read announcements','Image could not be loaded','Announcement preview'],\n    zh:['公告','关闭','查看公告','图片无法加载','公告预览'],\n    my:['အသိပေးကြေညာချက်','ပိတ်မည်','ကြေညာချက်ဖတ်ရန်','ပုံကို ဖော်ပြ၍ မရပါ','ကြေညာချက် အကြိုကြည့်ရှုရန်']\n  };\n  function words(){return labels[document.documentElement.lang] || labels.th;}\n  const style = document.createElement('style');\n  style.textContent = `\n  .ha-news-dialog{border:0;border-radius:22px;padding:0;width:min(620px,calc(100vw - 28px));max-height:88dvh;margin:auto;color:#18324a;background:#fff;box-shadow:0 24px 90px #05182b55;font-family:Sarabun,sans-serif;overflow:auto}\n  .ha-news-dialog::backdrop{background:#071b30aa;backdrop-filter:blur(4px)}\n  .ha-news-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid #e2e8f0;color:#0b659c;font-weight:700}\n  .ha-news-close{background:#eaf2f8;border:0;border-radius:10px;padding:9px 14px;color:#18324a;cursor:pointer;font:inherit}\n  .ha-news-content{padding:22px}.ha-news-title{font-size:24px;font-weight:700;line-height:1.5;margin:0 0 14px;color:#18324a;-webkit-text-fill-color:initial;background:none;overflow-wrap:anywhere}\n  .ha-news-image{display:block;width:100%;max-height:60dvh;object-fit:contain;border-radius:12px;margin:0 0 16px;background:#f6f9fc}\n  .ha-news-message{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.8;color:#334155}\n  .ha-news-error{font-size:14px;color:#a33b25}.ha-news-open{position:fixed;bottom:18px;left:18px;z-index:90;border:1px solid #d3e2f0;border-radius:30px;background:#fff;color:#164d77;padding:11px 18px;box-shadow:0 4px 18px #10283f22;cursor:pointer;font:600 14px Sarabun,sans-serif}\n  @media print{.ha-news-dialog,.ha-news-open{display:none!important}}\n  `;\n  document.head.append(style);\n  let modal;\n  function show(a, preview=false) {\n    if(modal){modal.close();modal.remove();}\n    const previous=document.activeElement;\n    modal=document.createElement('dialog'); modal.className='ha-news-dialog';\n    modal.setAttribute('aria-labelledby','ha-news-caption');\n    const header=document.createElement('div');header.className='ha-news-head';\n    const caption=document.createElement('span');caption.id='ha-news-caption';caption.textContent=words()[preview?4:0];\n    const close=document.createElement('button');close.type='button';close.className='ha-news-close';close.textContent=words()[1];close.onclick=()=>modal.close();\n    header.append(caption,close);\n    const content=document.createElement('div');content.className='ha-news-content';\n    if(a.title){const h=document.createElement('h2');h.className='ha-news-title';h.textContent=a.title;content.append(h);}\n    if(a.image && (/^https:\\/\\//i.test(a.image)||/^data:image\\/(png|jpeg|webp);base64,/.test(a.image))){\n      const img=document.createElement('img');img.className='ha-news-image';img.alt=a.title||words()[0];img.referrerPolicy='no-referrer';\n      img.onerror=()=>{img.remove();const p=document.createElement('p');p.className='ha-news-error';p.textContent=words()[3];content.prepend(p);};\n      img.src=a.image;content.append(img);\n    }\n    if(a.message){const p=document.createElement('p');p.className='ha-news-message';p.textContent=a.message;content.append(p);}\n    modal.append(header,content);document.body.append(modal);\n    modal.addEventListener('close',()=>{if(previous && previous.isConnected) previous.focus();},{once:true});\n    modal.showModal();close.focus();\n  }\n  window.HaierAnnouncement={request,show};\n  if(document.getElementById('announcement-admin')) return;\n  request('getAnnouncement').then(({announcement:a})=>{\n    if(!a || !a.enabled) return;\n    const isActive=()=> (!a.startAt || Date.now()>=Date.parse(a.startAt)) && (!a.endAt || Date.now()<Date.parse(a.endAt));\n    if(!isActive()) return;\n    const button=document.createElement('button');button.type='button';button.className='ha-news-open';button.textContent='📢 '+words()[2];\n    button.onclick=()=>{if(isActive()) show(a);else button.remove();};document.body.append(button);\n    window.addEventListener('haier-language-change',()=>{button.textContent='📢 '+words()[2];if(modal?.open){modal.querySelector('#ha-news-caption').textContent=words()[0];modal.querySelector('.ha-news-close').textContent=words()[1];}});\n    const day = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());\n    const stamp=a.revision+'|'+day;\n    if(a.frequency==='daily' && safeRead('haier-announcement-seen')===stamp) return;\n    show(a);\n    try{localStorage.setItem('haier-announcement-seen',stamp);}catch(_){}\n  }).catch(error=>{console.warn('Announcement unavailable:',error.message);});\n})();\n</script><script>(() => {\n  const el=id=>document.getElementById('news-'+id);\n  let current=null, image='', busy=false, imageSequence=0;\n  const status=(message,error=false)=>{el('status').textContent=message;el('status').style.color=error?'#fca5a5':'#a7f3d0';};\n  function setBusy(value){busy=value;el('fields').disabled=value||!current;el('load').disabled=value;el('password').disabled=value;}\n  function thumb(){el('thumb').hidden=!image;el('thumb').src=image||'';el('image-info').textContent=image.startsWith('data:')?'ใช้รูปที่อัปโหลดและย่อแล้ว':image?'ใช้ลิงก์รูปภายนอก':'';}\n  el('thumb').onerror=()=>{if(image){el('thumb').hidden=true;el('image-info').textContent='แสดงตัวอย่างรูปไม่ได้ กรุณาตรวจสอบลิงก์';}};\n  function localThai(iso){return iso?new Date(Date.parse(iso)+7*3600000).toISOString().slice(0,16):'';}\n  function collect(){\n    const a={enabled:el('enabled').checked,title:el('title').value.trim(),message:el('message').value.trim(),image,frequency:el('frequency').value,startAt:'',endAt:''};\n    for(const k of ['start','end']) {const v=el(k).value;if(v){const date=new Date(v+':00+07:00');if(!Number.isFinite(date.getTime()))throw Error('วันเวลาไม่ถูกต้อง');a[k+'At']=date.toISOString();}}\n    if(a.startAt&&a.endAt&&a.endAt<=a.startAt)throw Error('เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม');\n    if(a.enabled&&!a.title&&!a.message&&!a.image)throw Error('กรุณาใส่ข้อความหรือรูปก่อนเปิดประกาศ');\n    if(image&&!/^https:\\/\\/[^\\s]+$/i.test(image)&&!/^data:image\\/(png|jpeg|webp);base64,/.test(image))throw Error('ลิงก์รูปต้องขึ้นต้นด้วย https://');\n    return a;\n  }\n  el('load').onclick=async()=>{\n    if(busy)return;if(!el('password').value)return status('กรุณาใส่รหัสจัดการข่าวสาร',true);\n    if(current&&!confirm('โหลดข้อมูลล่าสุดจะทับการแก้ไขที่ยังไม่ได้บันทึก ต้องการโหลดหรือไม่?'))return;\n    setBusy(true);status('กำลังโหลดประกาศ...');\n    try{\n      const data=await HaierAnnouncement.request('getAnnouncementAdmin',{password:el('password').value});\n      current=data.announcement;image=current.image||'';\n      el('enabled').checked=current.enabled===true;el('title').value=current.title||'';el('message').value=current.message||'';\n      el('frequency').value=current.frequency||'always';el('start').value=localThai(current.startAt);el('end').value=localThai(current.endAt);\n      el('image-url').value=image.startsWith('https://')?image:'';el('file').value='';thumb();status('โหลดข้อมูลแล้ว แก้ไขและกดบันทึกข่าวสารได้');\n    }catch(error){status(error.message,true);}finally{setBusy(false);}\n  };\n  el('image-url').oninput=()=>{imageSequence++;image=el('image-url').value.trim();el('file').value='';thumb();};\n  el('remove-image').onclick=()=>{imageSequence++;image='';el('image-url').value='';el('file').value='';thumb();};\n  el('file').onchange=async()=>{\n    const file=el('file').files[0];if(!file)return;\n    const seq=++imageSequence;\n    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10*1024*1024){el('file').value='';return status('ใช้รูป PNG/JPG/WebP ขนาดไม่เกิน 10 MB',true);}\n    setBusy(true);status('กำลังย่อรูป...');\n    let objectURL;\n    try{\n      objectURL=URL.createObjectURL(file);const img=new Image();img.src=objectURL;await img.decode();\n      const canvas=document.createElement('canvas');const ratio=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));\n      const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);\n      let encoded;\n      for(const q of [.88,.78,.68,.55,.4]){encoded=canvas.toDataURL('image/jpeg',q);if(encoded.length<=360000)break;}\n      if(encoded.length>360000)throw Error('รูปมีรายละเอียดมากเกินไป กรุณาลดขนาดรูปแล้วลองอีกครั้ง');\n      if(seq!==imageSequence)return;image=encoded;el('image-url').value='';thumb();status('รูปพร้อมแล้ว กรุณากดบันทึกข่าวสารเพื่อเผยแพร่');\n    }catch(error){status(error.message||'อ่านรูปไม่ได้',true);}finally{if(objectURL)URL.revokeObjectURL(objectURL);setBusy(false);}\n  };\n  el('preview').onclick=()=>{try{HaierAnnouncement.show(collect(),true);}catch(error){status(error.message,true);}};\n  el('save').onclick=async()=>{\n    if(busy||!current)return;\n    let a;try{a=collect();}catch(error){return status(error.message,true);}\n    setBusy(true);status('กำลังบันทึกข่าวสาร...');\n    try{\n      const data=await HaierAnnouncement.request('saveAnnouncement',{password:el('password').value,expectedRevision:current.revision,announcement:a});\n      current=data.announcement;status(current.enabled?'บันทึกแล้ว ผู้เข้าเว็บจะเห็นประกาศตามช่วงเวลาที่กำหนด':'บันทึกแล้ว ปิด Pop-up สำหรับการเข้าเว็บครั้งถัดไป');\n    }catch(error){status(error.message+' หากไม่แน่ใจว่าบันทึกสำเร็จหรือไม่ ให้โหลดประกาศล่าสุดเพื่อตรวจสอบ',true);}finally{setBusy(false);}\n  };\n})();\n</script></body></html>";
+}
+
+// ==========================================
+// ซิงก์ Supabase (หน้าสแกนและหน้าลงทะเบียนใบหน้าย้ายไป Supabase แล้ว)
+//  - ทุก 1 นาที: ดึงการสแกนใหม่จาก Supabase มาเขียนลงชีต Attendance (Dashboard ใช้ได้เหมือนเดิม)
+//  - ทุก 30 นาที: ส่งรายชื่อพนักงานจากชีต Attendance และพิกัด GPS จากชีต Config ไป Supabase
+//  ตั้งค่าครั้งแรก:
+//   1) Project Settings > Script Properties > เพิ่ม SUPABASE_SECRET_KEY
+//      (ค่าจาก Supabase > Project Settings > API Keys > Secret keys, ขึ้นต้นด้วย sb_secret_)
+//   2) เลือกฟังก์ชัน setupSupabaseSync แล้วกด Run หนึ่งครั้ง
+// ==========================================
+const SUPABASE_URL = 'https://fnnhokufgbsfekzeatoc.supabase.co';
+const SUPABASE_EMPLOYEE_SYNC_MINUTES = 30;
+
+function supabaseCall_(fn, args) {
+  const key = PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET_KEY');
+  if (!key) throw new Error('ยังไม่ได้ตั้ง SUPABASE_SECRET_KEY ใน Script Properties');
+  const headers = { apikey: key };
+  if (!/^sb_secret_/.test(key)) headers.Authorization = 'Bearer ' + key; // คีย์ service_role แบบเก่า (JWT)
+  const res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'post', contentType: 'application/json', headers: headers,
+    payload: JSON.stringify(args || {}), muteHttpExceptions: true
+  });
+  const code = res.getResponseCode(), text = res.getContentText();
+  if (code >= 300) throw new Error('Supabase ' + fn + ' ' + code + ': ' + text.slice(0, 300));
+  return text ? JSON.parse(text) : null;
+}
+
+function setupSupabaseSync() {
+  ScriptApp.getProjectTriggers().forEach(t => {
+    if (t.getHandlerFunction() === 'syncSupabase') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('syncSupabase').timeBased().everyMinutes(1).create();
+  PropertiesService.getScriptProperties().deleteProperty('SUPABASE_EMPLOYEES_SYNCED_AT');
+  syncSupabase();
+  console.log('ติดตั้งการซิงก์ Supabase ทุก 1 นาทีเรียบร้อย');
+}
+
+function syncSupabase() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { console.warn('ระบบกำลังยุ่ง ข้ามรอบนี้'); return; }
+  try {
+    syncScansToSheet_();
+    const props = PropertiesService.getScriptProperties();
+    const last = Number(props.getProperty('SUPABASE_EMPLOYEES_SYNCED_AT') || 0);
+    if (Date.now() - last > SUPABASE_EMPLOYEE_SYNC_MINUTES * 60000) {
+      syncEmployeesToSupabase_();
+      props.setProperty('SUPABASE_EMPLOYEES_SYNCED_AT', String(Date.now()));
+    }
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+}
+
+// การสแกนใหม่จาก Supabase -> ชีต Attendance
+function syncScansToSheet_() {
+  const logs = supabaseCall_('sync_pull_logs', { p_limit: 500 }) || [];
+  if (!logs.length) return 0;
+
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const sheet = ss.getSheetByName('Attendance');
+  if (!sheet) throw new Error('ไม่พบชีต Attendance');
+  const idx = getEmployeeIndex(sheet);
+  let headers = idx.headers.slice();
+
+  const dateCols = {};
+  const findDateCol = (ymd) => {
+    if (dateCols[ymd] !== undefined) return dateCols[ymd];
+    for (let j = 0; j < headers.length; j++) {
+      if (parseUnifiedDate(headers[j]) === ymd) return (dateCols[ymd] = j);
+    }
+    const p = ymd.split('-'); // yyyy-MM-dd -> dd/MM/yyyy (รูปแบบเดียวกับคอลัมน์ที่สร้างตอนเที่ยงคืน)
+    prepareDailyColumn(ss, sheet, p[2] + '/' + p[1] + '/' + p[0]);
+    headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+    for (let j = 0; j < headers.length; j++) {
+      if (parseUnifiedDate(headers[j]) === ymd) return (dateCols[ymd] = j);
+    }
+    throw new Error('สร้างคอลัมน์วันที่ ' + ymd + ' ไม่สำเร็จ');
+  };
+
+  const done = [];
+  logs.forEach(log => {
+    const emp = idx.byId[String(log.employee_id).trim()];
+    if (emp) {
+      const col = findDateCol(String(log.work_date).slice(0, 10));
+      sheet.getRange(emp.row, col + 1).setValue(log.status).setHorizontalAlignment('center');
+    } else {
+      console.warn('ไม่พบรหัส ' + log.employee_id + ' ในชีต Attendance (ข้ามรายการ ' + log.id + ')');
+    }
+    done.push(log.id);
+  });
+  SpreadsheetApp.flush();
+  supabaseCall_('sync_mark_logs', { p_ids: done });
+  console.log('ซิงก์การสแกนลงชีตแล้ว ' + done.length + ' รายการ');
+  return done.length;
+}
+
+// รายชื่อพนักงาน (ชีต Attendance) และพิกัด GPS (ชีต Config) -> Supabase
+function syncEmployeesToSupabase_() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const sheet = ss.getSheetByName('Attendance');
+  const values = sheet.getDataRange().getDisplayValues();
+  const h = values[0].map(x => String(x).trim().toLowerCase());
+  const col = (names, fallback) => { const i = h.findIndex(x => names.indexOf(x) !== -1); return i === -1 ? fallback : i; };
+  const cId = col(['id'], 0), cName = col(['name', 'ชื่อ'], 1), cLine = col(['line'], -1),
+        cSection = col(['section'], -1), cShift = col(['shift'], -1);
+
+  const rows = [];
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    const id = String(r[cId]).trim();
+    if (!id) continue;
+    const resigned = r.some(c => { const v = String(c).trim().toLowerCase(); return v === 'resigned' || v === 'ลาออก'; });
+    rows.push({ id: id, name: String(r[cName]).trim(),
+      line: cLine >= 0 ? String(r[cLine]).trim() : '', section: cSection >= 0 ? String(r[cSection]).trim() : '',
+      shift: cShift >= 0 ? String(r[cShift]).trim() : '', active: !resigned });
+  }
+  const result = supabaseCall_('sync_employees', { p_rows: rows });
+  const cfg = getConfig();
+  supabaseCall_('sync_gps', { p_lat: cfg.lat || 0, p_lng: cfg.lng || 0, p_radius: cfg.radius || 0 });
+  console.log('ซิงก์พนักงาน ' + rows.length + ' คน: ' + JSON.stringify(result));
 }

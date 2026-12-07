@@ -354,7 +354,7 @@
 </div>
 
 <script>
-  const API_URL        = localStorage.getItem('gasApiUrl') || (typeof GAS_API_URL !== 'undefined' ? GAS_API_URL : '');
+  const API_URL        = (typeof SUPABASE_URL !== 'undefined') ? SUPABASE_URL : '';
   const video          = document.getElementById('video');
   const mainStatus     = document.getElementById('main-status');
   const overlayStatus  = document.getElementById('overlay-status');
@@ -363,9 +363,10 @@
   const gpsAlertBox    = document.getElementById('gps-alert-box');
   const btnStart       = document.getElementById('btnStart');
 
-  const MATCH_THRESHOLD = 0.45;
+  // เกณฑ์ความเหมือนของใบหน้าอยู่ที่เซิร์ฟเวอร์ (ตาราง settings: match_threshold)
 
-  let knownFaces   = [];
+  let matchBusy    = false;   // กำลังถามเซิร์ฟเวอร์ว่าใบหน้านี้คือใคร
+  let currentDescriptor = null;
   let scanInterval = null;
   let currentMatch = null;
   let currentLat   = null;
@@ -400,7 +401,7 @@
           currentLng = pos.coords.longitude;
 
           try {
-            const config = await fetch(API_URL + '?action=getConfig').then(r => r.json());
+            const config = await supabaseRpc('get_gps_config');
 
             if (!config.lat || !config.lng || config.radius == 0) {
               gpsStatus.innerHTML = '<span style="color:#34d399">📍 GPS: ไม่จำกัดพื้นที่</span>';
@@ -446,25 +447,12 @@
     }
   }
 
-  // ===== Load DB =====
-  async function loadFaceDatabase() {
-    mainStatus.innerText = '3/4 โหลดฐานข้อมูลพนักงาน...';
-    try {
-      const data = await fetch(API_URL + '?action=getKnownFaces').then(r => r.json());
-      if (!data || data.length === 0) return showError('ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน');
-
-      knownFaces = data.map(u => ({
-        name: u.label,
-        id: u.id || '',
-        descriptor: new Float32Array(u.descriptor)
-      }));
-
-      mainStatus.innerText    = '✅ ระบบพร้อมใช้งาน';
-      mainStatus.style.color  = '#34d399';
-      btnStart.style.display  = 'inline-block';
-    } catch (e) {
-      showError('โหลดฐานข้อมูลล้มเหลว: ' + e.message);
-    }
+  // ===== Ready =====
+  // ไม่ต้องดาวน์โหลดใบหน้าทุกคนแล้ว เซิร์ฟเวอร์ (Supabase) เป็นคนจับคู่ใบหน้าให้
+  function loadFaceDatabase() {
+    mainStatus.innerText    = '✅ ระบบพร้อมใช้งาน';
+    mainStatus.style.color  = '#34d399';
+    btnStart.style.display  = 'inline-block';
   }
 
   // ===== Camera =====
@@ -502,27 +490,29 @@
         .withFaceLandmarks()
         .withFaceDescriptor();
 
-      if (detection) {
-        const best = findBestMatch(detection.descriptor);
-        if (best.distance < MATCH_THRESHOLD) {
-          clearInterval(scanInterval);
-          document.getElementById('scanLine').classList.remove('active');
-          showModal(best);
-        } else {
-          overlayStatus.innerText            = 'ไม่รู้จัก (' + best.distance.toFixed(2) + ')';
-          overlayStatus.style.background     = 'rgba(239,68,68,0.6)';
+      if (detection && !matchBusy) {
+        matchBusy = true;
+        const descriptor = Array.from(detection.descriptor);
+        try {
+          const best = await supabaseRpc('match_face', { p_descriptor: descriptor }, 8000);
+          if (!scanInterval) return;            // ผู้ใช้กดยกเลิกระหว่างรอ
+          if (best && best.found) {
+            clearInterval(scanInterval);
+            document.getElementById('scanLine').classList.remove('active');
+            currentDescriptor = descriptor;
+            showModal({ id: best.employee_id, name: best.name, distance: best.distance });
+          } else {
+            overlayStatus.innerText        = 'ไม่รู้จัก' + (best && best.distance != null ? ' (' + Number(best.distance).toFixed(2) + ')' : '');
+            overlayStatus.style.background = 'rgba(239,68,68,0.6)';
+          }
+        } catch (e) {
+          overlayStatus.innerText        = '⚠️ เชื่อมต่อไม่ได้ กำลังลองใหม่...';
+          overlayStatus.style.background = 'rgba(245,158,11,0.7)';
+        } finally {
+          matchBusy = false;
         }
       }
     }, 500);
-  }
-
-  function findBestMatch(queryDesc) {
-    let best = { name: 'unknown', id: '', distance: 1.0 };
-    knownFaces.forEach(u => {
-      const d = faceapi.euclideanDistance(queryDesc, u.descriptor);
-      if (d < best.distance) best = { name: u.name, id: u.id, distance: d };
-    });
-    return best;
   }
 
   // ===== Modal =====
@@ -556,26 +546,13 @@
     btn.disabled   = true;
     btn.innerText  = 'กำลังบันทึก...';
 
-    const now = new Date();
-    const dateStr = getOriginalLocalDateString();
-    const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
-    const scanStatus = checkScanTimeStatus(now);
-
     try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({ 
-          action: 'logAttendance', 
-          id: currentMatch.id,
-          name: currentMatch.name, 
-          lat: currentLat, 
-          lng: currentLng,
-          date: dateStr,     // ส่งวันที่ DD/MM/YYYY
-          time: timeStr,     // ส่งเวลา
-          status: scanStatus // ส่งสถานะกะที่ตรวจจับได้
-        })
+      // เซิร์ฟเวอร์ตรวจใบหน้าซ้ำ ตรวจ GPS และใช้เวลาของเซิร์ฟเวอร์เอง (ไม่ใช้นาฬิกามือถือ)
+      const data = await supabaseRpc('log_attendance', {
+        p_descriptor: currentDescriptor,
+        p_lat: currentLat,
+        p_lng: currentLng
       });
-      const data = await res.json();
       // ขึ้น ✅ เฉพาะเมื่อเซิร์ฟเวอร์ยืนยันว่าบันทึกลงชีตแล้วจริง
       if (!data || data.success !== true) {
         throw new Error((data && (data.message || data.error)) || 'เซิร์ฟเวอร์ไม่ยืนยันการบันทึก');
@@ -592,7 +569,9 @@
   function cancelAttendance() {
     confirmModal.style.display = 'none';
     currentMatch = null;
+    currentDescriptor = null;
     if (scanInterval) clearInterval(scanInterval);
+    scanInterval = null;
 
     if (video.srcObject) {
       video.srcObject.getTracks().forEach(t => t.stop());
@@ -609,29 +588,6 @@
   }
 
   // ===== Helpers =====
-  const getOriginalLocalDateString = () => {
-    const now = new Date();
-    // บังคับรูปแบบ วัน/เดือน/ปี (DD/MM/YYYY)
-    return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-  };
-
-  const checkScanTimeStatus = (dateObj = new Date()) => {
-    const h = dateObj.getHours();
-    const m = dateObj.getMinutes();
-    const s = dateObj.getSeconds();
-    const timeInSeconds = (h * 3600) + (m * 60) + s;
-
-    if (timeInSeconds >= 18000 && timeInSeconds <= 28800) {
-      return "Present_Day";
-    } else if (timeInSeconds >= 28801 && timeInSeconds <= 61199) {
-      return "Late_Day";
-    } else if (timeInSeconds >= 61200 && timeInSeconds <= 72000) {
-      return "Present_Night";
-    } else {
-      return "Late_Night";
-    }
-  };
-
   function showError(msg) {
     mainStatus.innerHTML = '<span style="color:#f87171">❌ ' + msg + '</span>';
   }
