@@ -455,6 +455,7 @@
 
       knownFaces = data.map(u => ({
         name: u.label,
+        id: u.id || '',
         descriptor: new Float32Array(u.descriptor)
       }));
 
@@ -516,18 +517,18 @@
   }
 
   function findBestMatch(queryDesc) {
-    let best = { name: 'unknown', distance: 1.0 };
+    let best = { name: 'unknown', id: '', distance: 1.0 };
     knownFaces.forEach(u => {
       const d = faceapi.euclideanDistance(queryDesc, u.descriptor);
-      if (d < best.distance) best = { name: u.name, distance: d };
+      if (d < best.distance) best = { name: u.name, id: u.id, distance: d };
     });
     return best;
   }
 
   // ===== Modal =====
   function showModal(match) {
-    currentMatch = match.name;
-    document.getElementById('modalName').innerText  = match.name;
+    currentMatch = { id: match.id, name: match.name };
+    document.getElementById('modalName').innerText  = match.id ? match.name + ' (' + match.id + ')' : match.name;
 
     const now = new Date();
     const timeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
@@ -565,7 +566,8 @@
         method: 'POST',
         body: JSON.stringify({ 
           action: 'logAttendance', 
-          name: currentMatch, 
+          id: currentMatch.id,
+          name: currentMatch.name, 
           lat: currentLat, 
           lng: currentLng,
           date: dateStr,     // ส่งวันที่ DD/MM/YYYY
@@ -574,6 +576,10 @@
         })
       });
       const data = await res.json();
+      // ขึ้น ✅ เฉพาะเมื่อเซิร์ฟเวอร์ยืนยันว่าบันทึกลงชีตแล้วจริง
+      if (!data || data.success !== true) {
+        throw new Error((data && (data.message || data.error)) || 'เซิร์ฟเวอร์ไม่ยืนยันการบันทึก');
+      }
       alert('✅ ' + (data.message || 'บันทึกเวลาสำเร็จ'));
       window.location.href = 'index.html';
     } catch (e) {
