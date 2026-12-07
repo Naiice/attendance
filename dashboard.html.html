@@ -18,14 +18,15 @@
     <script>
 /* factory-3d-view.js — 3D mode for the WOR MAP area of Haier A01 Suite
    Needs globals: React, THREE (r128), THREE.OrbitControls (optional), window.HaierI18n (optional).
-   Exposes: window.Factory3DView({ sections:[{id,name,present,total,leave,absent}] }) */
+   Exposes: window.Factory3DView({ sections:[{id,name,present,total,leave,absent,people:[{name,color,present,kind}]}], supervisors:[{name,color,present}] })
+   kind: 'staff' | 'leader'. Each person stands in their zone with a name tag over the head. */
 (() => {
   'use strict';
   if (!window.React || !window.THREE) return;
-  const { useRef, useEffect } = React, h = React.createElement;
+  const { useRef, useEffect, useMemo } = React, h = React.createElement;
 
   const css = document.createElement('style');
-  css.textContent = '.f3d-wrap{position:relative;width:100%;height:min(64vh,580px);min-height:400px;border-radius:2rem;overflow:hidden;border:1px solid #e2e9f1;background:linear-gradient(160deg,#f8fafc,#e3eefa);margin-bottom:1.5rem}.f3d-mount,.f3d-mount canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}.f3d-tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);cursor:pointer;background:#ffffffe8;border:1px solid #dbe5f0;border-radius:12px;padding:6px 12px;text-align:center;box-shadow:0 6px 18px #14283f14;font-family:Sarabun,sans-serif;white-space:nowrap}.f3d-tag b{display:block;font-size:13px;color:#14283f}.f3d-tag span{font-size:16px;font-weight:800;color:#10b981}.f3d-tag small{display:block;font-size:10px;font-weight:700;color:#64748b}.f3d-bar{position:absolute;left:12px;top:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}.f3d-bar button{border:1px solid #dce6f0;background:#fffffff2;color:#3b5571;border-radius:9px;min-height:34px;padding:4px 12px;font:700 11px Sarabun,sans-serif;cursor:pointer}.f3d-bar button[aria-pressed=true]{background:#2563eb;color:#fff;border-color:#2563eb}.f3d-sep{width:1px;background:#cbd5e1;margin:4px 4px}.f3d-hint{position:absolute;right:14px;bottom:10px;font:600 10px Sarabun,sans-serif;color:#64748b;pointer-events:none}@media print{.f3d-wrap{display:none!important}}';
+  css.textContent = '.f3d-wrap{position:relative;width:100%;height:min(64vh,580px);min-height:400px;border-radius:2rem;overflow:hidden;border:1px solid #e2e9f1;background:linear-gradient(160deg,#f8fafc,#e3eefa);margin-bottom:1.5rem}.f3d-mount,.f3d-mount canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}.f3d-tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);cursor:pointer;background:#ffffffe8;border:1px solid #dbe5f0;border-radius:12px;padding:6px 12px;text-align:center;box-shadow:0 6px 18px #14283f14;font-family:Sarabun,sans-serif;white-space:nowrap}.f3d-tag b{display:block;font-size:13px;color:#14283f}.f3d-tag span{font-size:16px;font-weight:800;color:#10b981}.f3d-tag small{display:block;font-size:10px;font-weight:700;color:#64748b}.f3d-bar{position:absolute;left:12px;top:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}.f3d-bar button{border:1px solid #dce6f0;background:#fffffff2;color:#3b5571;border-radius:9px;min-height:34px;padding:4px 12px;font:700 11px Sarabun,sans-serif;cursor:pointer}.f3d-bar button[aria-pressed=true]{background:#2563eb;color:#fff;border-color:#2563eb}.f3d-sep{width:1px;background:#cbd5e1;margin:4px 4px}.f3d-name{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;background:#ffffffeb;border:1px solid #dbe5f0;border-left:3px solid var(--c,#22c55e);border-radius:7px;padding:1px 6px;font:700 10px Sarabun,sans-serif;color:#14283f;white-space:nowrap;box-shadow:0 2px 6px #14283f1a;opacity:0;transition:opacity .15s}.f3d-name.is-off{color:#94a3b8}.f3d-name em{font-style:normal;font-size:8px;font-weight:800;letter-spacing:.06em;margin-right:4px;padding:0 4px;border-radius:4px;color:#fff;background:#059669}.f3d-name.is-sup em{background:#7e22ce}.f3d-hint{position:absolute;right:14px;bottom:10px;font:600 10px Sarabun,sans-serif;color:#64748b;pointer-events:none}@media print{.f3d-wrap{display:none!important}}';
   document.head.appendChild(css);
 
   const HOME = { cam: [18, 50, 86], target: [4, 2, 0] };
@@ -79,20 +80,6 @@
     scene.add(e);
   };
 
-  const workers = [];
-  const worker = (x, z, ry) => {
-    const g = new THREE.Group();
-    box(0.2, 0.65, 0.2, steel, 0, 0.33, 0, g);
-    box(0.4, 0.62, 0.3, green, 0, 0.92, 0, g);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skin);
-    head.position.y = 1.38; g.add(head);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), helmet);
-    cap.position.y = 1.4; g.add(cap);
-    const a = box(0.1, 0.5, 0.1, green, -0.26, 0.92, 0.08, g);
-    const b = box(0.1, 0.5, 0.1, green, 0.26, 0.92, 0.08, g);
-    g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
-    workers.push({ a, b, p: Math.random() * 6.28 });
-  };
 
   const robots = [];
   const robot = (x, z, s = 1) => {
@@ -115,16 +102,11 @@
   // Zone 1: infeed + lift towers
   conveyor(-63, -55, -4.2, 1.3, 1.3);
   robot(-62.5, -6.1, 1.15);
-  worker(-61, -2.9, Math.PI); worker(-58.8, -2.9, Math.PI);
   box(2.6, 7.2, 2.2, tower, -55.2, 3.6, -3.6);
   box(2.6, 7.2, 2.2, tower, -55.2, 3.6, 3.6);
 
   // Zone 2: manual assembly
   conveyor(-55, -28, 0, 1.5, 1.1);
-  for (let i = 0; i < 8; i++) {
-    worker(-51.5 + i * 1.45, 1.55, Math.PI);
-    if (i < 4) worker(-51.5 + i * 1.45, -1.55, 0);
-  }
   [-37.5, -33.5].forEach(sx => {
     conveyor(sx - 1.3, sx + 1.3, 2.2, 1.8, 1.05);
     conveyor(sx - 1.3, sx + 1.3, -2.2, 1.8, 1.05);
@@ -134,19 +116,15 @@
 
   // Zone 3: cleanroom 1
   conveyor(-28, -16, 0, 1.5, 1.1);
-  for (let i = 0; i < 6; i++) worker(-26.2 + i * 1.75, 1.45, Math.PI);
   glass(-28, -16, -3.5, 3.5, 4.4);
 
   // Zone 4: parallel buffer lanes
   [-2.2, -1.1, 0, 1.1, 2.2].forEach(z => conveyor(-16, -3, z, 0.9, 1.1));
-  worker(-13.5, -3.3, 0); worker(-9.5, -3.3, 0);
-  worker(-11, 3.3, Math.PI); worker(-6, 3.3, Math.PI);
 
   // Zone 5: pre-chamber, corridor, heavy hall, exit chamber
   conveyor(-3, 4.5, 0, 1.6, 1.1);
   glass(-3, 4.5, -3.4, 3.4, 4.2);
   conveyor(4.5, 10.5, 0, 1.5, 1.1);
-  for (let i = 0; i < 5; i++) worker(5.3 + i * 1.1, 1.45, Math.PI);
   [-1.3, 0, 1.3].forEach(z => conveyor(10.5, 36.5, z, 1.1, 1.15));
   for (let i = 0; i < 14; i++) {
     [-3.6, 3.6].forEach(mz => {
@@ -167,7 +145,6 @@
     box(0.65, 0.55, 7.3, m, gx, 4.5, 0);
   });
   robot(41.8, -0.1, 1.05); robot(45.8, 3.2, 1.1); robot(50.8, -0.1, 1.05);
-  for (let i = 0; i < 5; i++) worker(37.5 + i * 1.1, 2.9, Math.PI);
 
   // Zone 7: strapping machines
   [58.5, 62.8].forEach(sx => [-1.6, 1.6].forEach(sz => {
@@ -175,7 +152,6 @@
     box(0.75, 2.6, 0.25, steel, sx, 1.3, sz - 0.85);
     box(0.75, 2.6, 0.25, steel, sx, 1.3, sz + 0.85);
   }));
-  for (let i = 0; i < 4; i++) worker(52.5 + i * 1.1, 2.9, Math.PI);
 
   // Moving products
   const products = [];
@@ -188,7 +164,86 @@
     products.push({ g, lane: i % 2 ? 1 : -1 });
   }
 
-    return { scene, products, robots, workers };
+    const people = new THREE.Group();
+    scene.add(people);
+    return { scene, products, robots, workers: [], people, skin, steel };
+  }
+
+  /* ---- People: one standing figure per employee, placed in their zone ---- */
+  const SPACING = 1.15;
+  // Standing rows per zone, filled in order: [x0, x1, z, facing]
+  const ZONE_ROWS = {
+    front:  [[-54, -40, 1.55, Math.PI], [-54, -40, -1.55, 0], [-53, -29, 4.2, Math.PI], [-53, -29, -4.2, 0], [-53, -29, 5.5, Math.PI], [-53, -29, -5.5, 0], [-53, -29, 6.8, Math.PI], [-53, -29, -6.8, 0]],
+    middle: [[-27, -17, 1.45, Math.PI], [-15, -4, 3.3, Math.PI], [-15, -4, -3.3, 0], [-27, -4, 4.6, Math.PI], [-27, -4, -4.6, 0], [-27, -4, 5.9, Math.PI], [-27, -4, -5.9, 0]],
+    test:   [[5, 10, 1.45, Math.PI], [5, 10, -1.45, 0], [-2, 36, 7.2, Math.PI], [-2, 36, -7.2, 0], [-2, 36, 8.5, Math.PI], [-2, 36, -8.5, 0]],
+    final:  [[37, 66, 2.9, Math.PI], [37, 66, -2.9, 0], [37, 66, 4.3, Math.PI], [37, 66, -4.3, 0], [37, 66, 5.6, Math.PI], [37, 66, -5.6, 0]]
+  };
+  // Leaders stand in the aisle in front of their zone, facing the line
+  const LEADER_SPOT = { front: [-41, 8.2], middle: [-15.5, 7.4], test: [17, 10], final: [51.5, 7.4] };
+  const SUPERVISOR_SPOT = [-68, 0];
+  const OBSTACLES = [[-62.5, -6.1, 0.9], [41.8, -0.1, 0.9], [45.8, 3.2, 0.9], [50.8, -0.1, 0.9],
+    [39.5, 3.4, 0.5], [39.5, -3.4, 0.5], [44.2, 3.4, 0.5], [44.2, -3.4, 0.5], [48.8, 3.4, 0.5], [48.8, -3.4, 0.5],
+    [58.5, 2.45, 0.6], [58.5, -2.45, 0.6], [62.8, 2.45, 0.6], [62.8, -2.45, 0.6]];
+  const free = (x, z) => !OBSTACLES.some(([ox, oz, r]) => Math.abs(x - ox) < r + 0.3 && Math.abs(z - oz) < r + 0.3);
+
+  const zoneSlots = (rows, n) => {
+    const out = [];
+    for (let r = 0; out.length < n; r++) {
+      const [x0, x1, z, ry] = rows[r % rows.length];
+      const extra = Math.floor(r / rows.length) * 1.3 * Math.sign(z || 1); // overflow: step further out
+      for (let x = x0; x <= x1 + 1e-6 && out.length < n; x += SPACING) {
+        if (free(x, z + extra)) out.push([x, z + extra, ry]);
+      }
+    }
+    return out;
+  };
+  const KEY_SPACING = 2.4; // leaders/supervisors stand further apart so their tags don't overlap
+  const lineSlots = (cx, z, n, ry) => Array.from({ length: n }, (_, i) => [cx + (i - (n - 1) / 2) * KEY_SPACING, z, ry]);
+
+  function layoutPeople(sections, supervisors) {
+    const placed = [];
+    (sections || []).forEach(s => {
+      const staff = (s.people || []).filter(p => p.kind !== 'leader');
+      const leads = (s.people || []).filter(p => p.kind === 'leader');
+      zoneSlots(ZONE_ROWS[s.id] || ZONE_ROWS.front, staff.length).forEach((pos, i) => placed.push({ ...staff[i], kind: 'staff', pos }));
+      const ls = LEADER_SPOT[s.id];
+      if (ls) lineSlots(ls[0], ls[1], leads.length, Math.PI).forEach((pos, i) => placed.push({ ...leads[i], kind: 'leader', pos }));
+    });
+    const sup = supervisors || [];
+    sup.forEach((p, i) => placed.push({ ...p, kind: 'supervisor', pos: [SUPERVISOR_SPOT[0], SUPERVISOR_SPOT[1] + (i - (sup.length - 1) / 2) * KEY_SPACING, Math.PI / 2] }));
+    return placed;
+  }
+
+  const HELMET = { staff: 0x16a34a, leader: 0xf59e0b, supervisor: 0x7e22ce };
+  function buildPeople(world, placed) {
+    const g = world.people;
+    while (g.children.length) {
+      const c = g.children.pop();
+      c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== world.skin && o.material !== world.steel) o.material.dispose(); });
+    }
+    world.workers.length = 0;
+    const mat = (hex, fade) => new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: 0.5, metalness: 0.2, transparent: fade, opacity: fade ? 0.45 : 1 });
+    const part = (w, hh, d, m, x, y, z, parent) => {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m);
+      o.position.set(x, y, z); parent.add(o); return o;
+    };
+    placed.forEach(p => {
+      const fade = !p.present;
+      const big = p.kind === 'staff' ? 1 : 1.12;
+      const f = new THREE.Group();
+      const body = mat(p.color || '#22c55e', fade);
+      part(0.2, 0.65, 0.2, fade ? mat('#1e293b', true) : world.steel, 0, 0.33, 0, f);
+      part(0.4, 0.62, 0.3, body, 0, 0.92, 0, f);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), fade ? mat('#fdba74', true) : world.skin);
+      head.position.y = 1.38; f.add(head);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(HELMET[p.kind], fade));
+      cap.position.y = 1.4; f.add(cap);
+      const a = part(0.1, 0.5, 0.1, body, -0.26, 0.92, 0.08, f);
+      const b = part(0.1, 0.5, 0.1, body, 0.26, 0.92, 0.08, f);
+      f.position.set(p.pos[0], 0, p.pos[1]); f.rotation.y = p.pos[2]; f.scale.setScalar(big);
+      g.add(f);
+      if (p.present) world.workers.push({ a, b, p: Math.random() * 6.28 });
+    });
   }
 
   function animateWorld(w, t) {
@@ -210,12 +265,14 @@
     });
   }
 
-  function Factory3DView({ sections }) {
-    const wrap = useRef(null), mount = useRef(null), api = useRef(null);
+  function Factory3DView({ sections, supervisors }) {
+    const wrap = useRef(null), mount = useRef(null), api = useRef(null), worldRef = useRef(null), placedRef = useRef([]);
     const I = window.I18n;
     const tr = I ? I.tr : (s) => s;
     const lang = I ? I.getLanguage() : 'th';
     const list = sections || [];
+    const placed = useMemo(() => layoutPeople(list, supervisors), [JSON.stringify([list, supervisors || []])]);
+    placedRef.current = placed;
 
     useEffect(() => {
       const el = wrap.current;
@@ -228,6 +285,8 @@
       mount.current.appendChild(renderer.domElement);
 
       const world = createWorld();
+      worldRef.current = world;
+      buildPeople(world, placedRef.current);
       const camera = new THREE.PerspectiveCamera(28, 1, 0.5, 600);
       camera.position.set(...HOME.cam);
       const controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
@@ -292,6 +351,20 @@
           tag.style.left = ((v.x * 0.5 + 0.5) * W) + 'px';
           tag.style.top = ((-v.y * 0.5 + 0.5) * H) + 'px';
         });
+        // Name tags: always for leaders/supervisors, staff only when the camera is close enough to read them
+        const people = placedRef.current;
+        el.querySelectorAll('.f3d-name').forEach(tag => {
+          const p = people[+tag.dataset.i];
+          if (!p) return;
+          const s = p.kind === 'staff' ? 1 : 1.12;
+          v.set(p.pos[0], 1.75 * s, p.pos[1]);
+          const dist = camera.position.distanceTo(v);
+          v.project(camera);
+          const show = v.z < 1 && (p.kind !== 'staff' || dist < 48);
+          tag.style.opacity = show ? '1' : '0';
+          tag.style.left = ((v.x * 0.5 + 0.5) * W) + 'px';
+          tag.style.top = ((-v.y * 0.5 + 0.5) * H) + 'px';
+        });
         renderer.render(world.scene, camera);
       };
       raf = requestAnimationFrame(loop);
@@ -302,9 +375,11 @@
         if (controls) controls.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
-        api.current = null;
+        api.current = null; worldRef.current = null;
       };
     }, []);
+
+    useEffect(() => { if (worldRef.current) buildPeople(worldRef.current, placed); }, [placed]);
 
     const focus = (id) => api.current && api.current.focus(id);
     const view = (n) => api.current && api.current.view(n);
@@ -319,7 +394,13 @@
         h('b', null, tr(s.name)),
         h('span', null, s.present + ' / ' + s.total),
         h('small', null, tr('ลา') + ' ' + s.leave + ' · ' + tr('ขาดงาน') + ' ' + s.absent))),
-      h('div', { className: 'f3d-hint', 'data-html2canvas-ignore': 'true' }, 'Ctrl/Cmd + scroll = zoom'));
+      placed.map((p, i) => h('div', {
+          key: i, 'data-i': i, title: p.fullName || p.name,
+          className: 'f3d-name' + (p.present ? '' : ' is-off') + (p.kind === 'supervisor' ? ' is-sup' : ''),
+          style: { '--c': p.color || '#22c55e' } },
+        p.kind === 'leader' ? h('em', null, 'LEADER') : p.kind === 'supervisor' ? h('em', null, 'SUP') : null,
+        p.name)),
+      h('div', { className: 'f3d-hint', 'data-html2canvas-ignore': 'true' }, 'Ctrl/Cmd + scroll = zoom · ' + tr('เลือกโซนเพื่อดูชื่อ')));
   }
   window.Factory3DView = Factory3DView;
 })();
@@ -638,6 +719,19 @@
             { id: 'test', name: 'ห้องทดสอบ', sub: '测试房-Cooling', keywords: ['cooling', '测试房', 'ทดสอบ', 'test'] },
             { id: 'final', name: 'ท้ายไลน์', sub: '后装-Final', keywords: ['final', '后装', 'ท้ายไลน์'] }
         ];
+
+        const SUPERVISOR_KEYWORDS = ['supervisor', 'ซุปเปอร์', 'sup'];
+        const LEADER_KEYWORDS = ['leader', 'หัวหน้า', 'lead'];
+        const matchesRoleKeywords = (e, keywords) => {
+            const grp = String(e.group || '').toLowerCase();
+            const rol = String(e.role || '').toLowerCase();
+            const full = String(e.fullRowStr || '');
+            return keywords.some(k => {
+                const kw = k.toLowerCase();
+                return grp.includes(kw) || rol.includes(kw) || full.includes(kw);
+            });
+        };
+        const sectionEmployees = (list, sec) => list.filter(e => sec.keywords.some(k => (e.group || '').toLowerCase().includes(k) || (e.role || '').toLowerCase().includes(k)));
 
         const PersonMapIcon = ({ employee, groupName, tooltipPos = 'top' }) => {
             const status = employee?.status || 'ไม่มีข้อมูล';
@@ -2379,18 +2473,82 @@
                                 </div>
                             </div>
                             {mapMode === '3d' && window.Factory3DView && (
-                                <window.Factory3DView sections={SECTIONS.map(sec => {
-                                    const se = filtered.filter(e => sec.keywords.some(k => (e.group || '').toLowerCase().includes(k) || (e.role || '').toLowerCase().includes(k)));
-                                    return {
-                                        id: sec.id, name: sec.name, total: se.length,
-                                        present: se.filter(e => e.status === 'มาปกติ' || e.status === 'สาย').length,
-                                        leave: se.filter(e => ['ลาป่วย','ลากิจ','ลาพักร้อน','ลาอื่นๆ'].includes(e.status)).length,
-                                        absent: se.filter(e => e.status === 'ขาดงาน').length
+                                (() => {
+                                    const isSup = e => matchesRoleKeywords(e, SUPERVISOR_KEYWORDS);
+                                    const isLead = e => !isSup(e) && matchesRoleKeywords(e, LEADER_KEYWORDS);
+                                    const person3d = (e, kind) => {
+                                        const full = String(e.name || e.id || '').trim();
+                                        return {
+                                            name: full.split(/\s+/)[0] || full, fullName: full, kind,
+                                            color: SD_STATUS_COLOR[sdStatusOf(e)],
+                                            present: e.status === 'มาปกติ' || e.status === 'สาย'
+                                        };
                                     };
-                                })} />
+                                    return (
+                                        <window.Factory3DView
+                                            supervisors={filtered.filter(isSup).map(e => person3d(e, 'supervisor'))}
+                                            sections={SECTIONS.map(sec => {
+                                                const se = sectionEmployees(filtered, sec);
+                                                return {
+                                                    id: sec.id, name: sec.name, total: se.length,
+                                                    present: se.filter(e => e.status === 'มาปกติ' || e.status === 'สาย').length,
+                                                    leave: se.filter(e => ['ลาป่วย','ลากิจ','ลาพักร้อน','ลาอื่นๆ'].includes(e.status)).length,
+                                                    absent: se.filter(e => e.status === 'ขาดงาน').length,
+                                                    people: se.filter(e => !isSup(e)).map(e => person3d(e, isLead(e) ? 'leader' : 'staff'))
+                                                };
+                                            })} />
+                                    );
+                                })()
                             )}
                             <div className={"w-full overflow-x-auto pb-8 pt-4 px-4 -mx-4 hide-scrollbar" + (mapMode === '3d' ? ' hidden' : '')}>
-                                <div className="relative h-[380px] min-w-[900px] w-full flex items-center">
+                                {(() => {
+                                    const supervisors = filtered.filter(e => matchesRoleKeywords(e, SUPERVISOR_KEYWORDS));
+                                    const leaders = filtered.filter(e => !matchesRoleKeywords(e, SUPERVISOR_KEYWORDS) && matchesRoleKeywords(e, LEADER_KEYWORDS));
+                                    const leadersBySection = SECTIONS.map(sec => sectionEmployees(leaders, sec));
+                                    const unplacedLeaders = leaders.filter(e => !leadersBySection.some(list => list.includes(e)));
+                                    const keyPeople = new Set([...supervisors, ...leaders]);
+                                    return (
+                                <div className="flex items-end gap-4 min-w-[1060px] w-full">
+                                    <div className="w-[140px] shrink-0 h-[380px] flex items-center">
+                                        <div className="w-full bg-white border border-[#e9d5ff] rounded-[1.5rem] shadow-sm px-3 py-4 flex flex-col items-center gap-3 relative z-20">
+                                            <h5 className="text-[11px] font-black text-[#581c87] uppercase italic tracking-widest flex items-center gap-1.5 border-b border-[#e9d5ff] pb-1.5 w-full justify-center">
+                                                <i className="fa-solid fa-shield-halved"></i> SUPERVISOR
+                                            </h5>
+                                            <div className="flex flex-wrap gap-1 justify-center">
+                                                {supervisors.length > 0
+                                                    ? supervisors.map((e, i) => <PersonMapIcon key={i} employee={e} groupName="SUPERVISORS" tooltipPos="bottom" />)
+                                                    : <span className="text-[11px] font-bold text-slate-300">–</span>}
+                                            </div>
+                                            {unplacedLeaders.length > 0 && (
+                                                <>
+                                                    <h5 className="text-[10px] font-black text-[#064e3b] uppercase italic tracking-widest flex items-center gap-1.5 border-t border-[#6ee7b7] pt-2 w-full justify-center">
+                                                        <i className="fa-solid fa-medal"></i> LEADER
+                                                    </h5>
+                                                    <div className="flex flex-wrap gap-1 justify-center">
+                                                        {unplacedLeaders.map((e, i) => <PersonMapIcon key={i} employee={e} groupName="LEADERS" tooltipPos="bottom" />)}
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="flex-1 min-w-[900px] flex flex-col">
+                                <div className="grid grid-cols-4 w-full mb-2">
+                                    {SECTIONS.map((sec, si) => (
+                                        <div key={sec.id} className="flex justify-center px-2">
+                                            <div className="bg-white border border-[#6ee7b7] rounded-2xl shadow-sm px-3 py-2 min-w-[130px] max-w-[200px] flex flex-col items-center gap-1.5 relative z-20">
+                                                <span className="text-[10px] font-black text-[#064e3b] uppercase italic tracking-widest flex items-center gap-1.5">
+                                                    <i className="fa-solid fa-medal"></i> LEADER
+                                                </span>
+                                                <div className="flex flex-wrap gap-1 justify-center min-h-[24px] items-center">
+                                                    {leadersBySection[si].length > 0
+                                                        ? leadersBySection[si].map((e, i) => <PersonMapIcon key={i} employee={e} groupName={`LEADER · ${sec.name}`} tooltipPos="bottom" />)
+                                                        : <span className="text-[11px] font-bold text-slate-300">–</span>}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="relative h-[380px] w-full flex items-center">
                                     <div className="absolute inset-y-0 left-1/4 w-[1px] bg-slate-300 z-0"></div>
                                     <div className="absolute inset-y-0 left-2/4 w-[1px] bg-slate-300 z-0"></div>
                                     <div className="absolute inset-y-0 left-3/4 w-[1px] bg-slate-300 z-0"></div>
@@ -2426,10 +2584,11 @@
 
                                     <div className="grid grid-cols-4 h-full relative z-10 w-full">
                                         {SECTIONS.map(sec => {
-                                            const secEmps = filtered.filter(e => sec.keywords.some(k => (e.group || '').toLowerCase().includes(k) || (e.role || '').toLowerCase().includes(k)));
+                                            const secEmps = sectionEmployees(filtered, sec);
                                             const presCount = secEmps.filter(e => e.status === 'มาปกติ' || e.status === 'สาย').length;
-                                            const topHalf = secEmps.slice(0, Math.ceil(secEmps.length / 2));
-                                            const bottomHalf = secEmps.slice(Math.ceil(secEmps.length / 2));
+                                            const mapEmps = secEmps.filter(e => !keyPeople.has(e));
+                                            const topHalf = mapEmps.slice(0, Math.ceil(mapEmps.length / 2));
+                                            const bottomHalf = mapEmps.slice(Math.ceil(mapEmps.length / 2));
                                             
                                             return (
                                                 <div key={sec.id} className="flex flex-col items-center justify-between py-3">
@@ -2453,29 +2612,22 @@
                                         })}
                                     </div>
                                 </div>
+                                    </div>
+                                </div>
+                                    );
+                                })()}
                             </div>
 
                             <hr className="border-slate-800 mt-2 mb-6" />
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                 {[
                                     { t: 'MANAGERS', keywords: ['manager', 'ผู้จัดการ', 'mgr'], border: 'border-[#bfdbfe]', text: 'text-[#1e3a8a]', icon: 'fa-star' },
-                                    { t: 'SUPERVISORS', keywords: ['supervisor', 'ซุปเปอร์', 'sup'], border: 'border-[#e9d5ff]', text: 'text-[#581c87]', icon: 'fa-shield-halved' },
-                                    { t: 'LEADERS', keywords: ['leader', 'หัวหน้า', 'lead'], border: 'border-[#6ee7b7]', text: 'text-[#064e3b]', icon: 'fa-medal' },
                                     { t: 'OFFICE', keywords: ['office', 'ออฟฟิศ', 'สำนักงาน'], border: 'border-[#86efac]', text: 'text-[#14532d]', icon: 'fa-briefcase' },
                                     { t: 'COST', keywords: ['cost', 'คอส', 'ต้นทุน'], border: 'border-[#fecdd3]', text: 'text-[#881337]', icon: 'fa-calculator' },
                                     { t: 'INTERN / TRANSLATOR', keywords: ['intern', 'translator', 'ล่าม', 'นักศึกษา', 'ฝึกงาน'], border: 'border-[#fde68a]', text: 'text-[#92400e]', icon: 'fa-language' }
                                 ].map(g => {
-                                    const baseEmps = ['MANAGERS', 'OFFICE', 'COST', 'INTERN / TRANSLATOR'].includes(g.t) ? dynamicEmployees : filtered;
-                                    const matchedEmps = baseEmps.filter(e => {
-                                        const grp = String(e.group || '').toLowerCase();
-                                        const rol = String(e.role || '').toLowerCase();
-                                        const full = String(e.fullRowStr || ''); 
-                                        return g.keywords.some(k => {
-                                            const kw = k.toLowerCase();
-                                            return grp.includes(kw) || rol.includes(kw) || full.includes(kw); 
-                                        });
-                                    });
+                                    const matchedEmps = dynamicEmployees.filter(e => matchesRoleKeywords(e, g.keywords));
 
                                     return (
                                         <div key={g.t} className={`bg-white px-5 py-4 rounded-[2rem] border ${g.border} shadow-sm flex flex-col min-h-[100px] relative z-10`}>
