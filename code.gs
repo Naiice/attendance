@@ -1262,6 +1262,7 @@ function syncSupabase() {
   if (!lock.tryLock(30000)) { console.warn('ระบบกำลังยุ่ง ข้ามรอบนี้'); return; }
   try {
     syncScansToSheet_();
+    try { syncWebAccessToSupabase_(); } catch (err) { console.warn('ซิงก์ WebAccess ไม่สำเร็จ: ' + err); }
     const props = PropertiesService.getScriptProperties();
     const last = Number(props.getProperty('SUPABASE_EMPLOYEES_SYNCED_AT') || 0);
     if (Date.now() - last > SUPABASE_EMPLOYEE_SYNC_MINUTES * 60000) {
@@ -1272,6 +1273,26 @@ function syncSupabase() {
     SpreadsheetApp.flush();
     lock.releaseLock();
   }
+}
+
+// รายชื่อที่เพิ่มเองในชีต WebAccess (คอลัมน์ D:F) -> Supabase (ใช้กับด่านใส่รหัสก่อนเข้าเว็บ)
+//  พนักงานจาก Attendance ใช้ตาราง employees ที่ซิงก์อยู่แล้ว (คนลาออกเข้าไม่ได้)
+//  ส่งเฉพาะเมื่อรายชื่อเปลี่ยน จึงเห็นผลภายใน ~1 นาที
+function syncWebAccessToSupabase_() {
+  const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName('WebAccess');
+  if (!sheet) return;
+  const lastRow = sheet.getLastRow();
+  const values = lastRow >= 2 ? sheet.getRange(2, 4, lastRow - 1, 3).getDisplayValues() : [];
+  const rows = values
+    .filter(r => String(r[0]).trim() !== '')
+    .map(r => ({ id: String(r[0]).trim(), name: String(r[1]).trim(), note: String(r[2]).trim() }));
+  const payload = JSON.stringify(rows);
+  const digest = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, payload, Utilities.Charset.UTF_8));
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SUPABASE_WEB_ACCESS_HASH') === digest) return;
+  const result = supabaseCall_('sync_web_access', { p_rows: rows });
+  props.setProperty('SUPABASE_WEB_ACCESS_HASH', digest);
+  console.log('ซิงก์รายชื่อ WebAccess (เพิ่มเอง) แล้ว: ' + JSON.stringify(result));
 }
 
 // การสแกนใหม่จาก Supabase -> ชีต Attendance

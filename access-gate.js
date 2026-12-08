@@ -3,13 +3,16 @@
  * - ครั้งแรกที่เปิดเว็บ ต้องใส่รหัสพนักงานที่อยู่ในชีต WebAccess
  * - ผ่านแล้วจำไว้ใน sessionStorage: เปิดค้าง/เปลี่ยนหน้าในแท็บเดิมไม่ต้องใส่ซ้ำ
  *   ปิดแท็บหรือปิดเบราว์เซอร์แล้วเปิดใหม่ ต้องใส่ใหม่
- * - ตรวจผ่าน Apps Script (action=checkAccess) ถ้ายังไม่ได้ Deploy ใหม่ จะตรวจจาก CSV ของชีต WebAccess แทน
+ * - ตรวจผ่าน Supabase (check_web_access) ซึ่งเร็วที่สุด: พนักงาน active จาก Attendance + รายชื่อที่เพิ่มเองในชีต WebAccess (ซิงก์ทุก ~1 นาที)
+ *   ถ้า Supabase ใช้ไม่ได้ จะตรวจผ่าน Apps Script (checkAccess) และ CSV ของชีต WebAccess ตามลำดับ
  * ใส่ <script src="access-gate.js"></script> ไว้ใน <head> ของทุกหน้า
  */
 (function () {
   'use strict';
   var STORE_KEY = 'haier-web-access';
   var API_URL = 'https://script.google.com/macros/s/AKfycbwQPcJlhR2plIgfDWnYrknQyPcuo2R4FAZEu4CuGtXdGVwDCWwUxgcXDJIMblFsdUxn/exec';
+  var SUPABASE_URL = 'https://fnnhokufgbsfekzeatoc.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_mXtlszgjxIdyZkjGzzAplg_QZW8ZkpT';
   var CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQguGoF3kiHKMbAW_IHJaxIO0cAr4-6CktfRLZRYhf4z2WvVC_zmiZp6AH8hLpX_aNZNWpJuWfiBcYc/pub?gid=512753113&single=true&output=csv';
 
   function read() {
@@ -49,6 +52,18 @@
     return Promise.race([promise, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms); })]);
   }
 
+  function checkSupabase(id) {
+    return withTimeout(fetch(SUPABASE_URL + '/rest/v1/rpc/check_web_access', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_id: id })
+    }).then(function (r) { if (!r.ok) throw new Error('supabase ' + r.status); return r.json(); }), 8000)
+      .then(function (d) {
+        if (d && typeof d.allowed === 'boolean') return d;
+        throw new Error('supabase');
+      });
+  }
+
   function checkApi(id) {
     return withTimeout(fetch(API_URL + '?action=checkAccess&id=' + encodeURIComponent(id)).then(function (r) { return r.json(); }), 20000)
       .then(function (d) {
@@ -82,7 +97,11 @@
   }
 
   function check(id) {
-    return checkApi(id).catch(function () { return checkCsv(id); });
+    // Supabase ตอบ "ไม่พบ" ก็ยังลอง CSV อีกครั้ง เผื่อเพิ่งเพิ่มชื่อในชีตและยังซิงก์ไม่ถึง
+    return checkSupabase(id)
+      .catch(function () { return checkApi(id); })
+      .then(function (res) { return res.allowed ? res : checkCsv(id).catch(function () { return res; }); })
+      .catch(function () { return checkCsv(id); });
   }
 
   function build() {
@@ -127,7 +146,7 @@
             root.classList.remove('ha-gate-locked');
             window.dispatchEvent(new CustomEvent('haier-access-granted', { detail: { id: id, name: res.name || '' } }));
             window.dispatchEvent(new Event('resize'));
-          }, 450);
+          }, 250);
         } else {
           say('ไม่พบรหัสนี้ในรายชื่อที่มีสิทธิ์ใช้งาน · 无访问权限', 'err');
           btn.disabled = false; input.disabled = false; input.select(); input.focus();
