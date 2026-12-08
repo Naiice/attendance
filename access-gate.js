@@ -104,6 +104,40 @@
       .catch(function () { return checkCsv(id); });
   }
 
+  // ภาษาเดียวตามเครื่อง (เหมือน i18n.js): ?lang= > ภาษาที่เคยเลือกใน Dashboard > ภาษาเครื่อง > English
+  function detectLang() {
+    var ok = ['th', 'en', 'zh', 'my'];
+    try { var q = new URLSearchParams(location.search).get('lang'); if (ok.indexOf(q) !== -1) return q; } catch (_) {}
+    try { var saved = localStorage.getItem('haier-ui-language'); if (ok.indexOf(saved) !== -1) return saved; } catch (_) {}
+    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'th'];
+    for (var i = 0; i < list.length; i++) {
+      var c = String(list[i] || '').toLowerCase().split('-')[0];
+      if (c === 'mm') return 'my';
+      if (ok.indexOf(c) !== -1) return c;
+    }
+    return 'en';
+  }
+  var TEXT = {
+    th: { title: 'ยืนยันตัวตนก่อนใช้งาน', sub: 'กรุณาใส่รหัสพนักงานของคุณ', ph: 'รหัสพนักงาน', btn: 'เข้าสู่ระบบ',
+          foot: 'ใส่ครั้งเดียวต่อการเปิดเว็บ หากปิดแท็บ/เบราว์เซอร์แล้วต้องใส่ใหม่', empty: 'กรุณาใส่รหัสพนักงาน',
+          checking: 'กำลังตรวจสอบ...', welcome: 'ยินดีต้อนรับ ', denied: 'ไม่พบรหัสนี้ในรายชื่อที่มีสิทธิ์ใช้งาน',
+          offline: 'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' },
+    en: { title: 'Verify before you continue', sub: 'Please enter your employee ID', ph: 'Employee ID', btn: 'Log in',
+          foot: 'Enter it once per visit. You will be asked again after closing the tab or browser.', empty: 'Please enter your employee ID',
+          checking: 'Checking...', welcome: 'Welcome ', denied: 'This ID is not on the access list',
+          offline: 'Connection failed. Please check the internet and try again' },
+    zh: { title: '使用前请验证身份', sub: '请输入您的员工编号', ph: '员工编号', btn: '进入',
+          foot: '每次打开网站只需输入一次，关闭标签页或浏览器后需重新输入', empty: '请输入员工编号',
+          checking: '正在验证...', welcome: '欢迎 ', denied: '此编号无访问权限',
+          offline: '连接失败，请检查网络后重试' },
+    my: { title: 'အသုံးမပြုမီ အတည်ပြုပါ', sub: 'ကျေးဇူးပြု၍ ဝန်ထမ်းနံပါတ် ထည့်ပါ', ph: 'ဝန်ထမ်းနံပါတ်', btn: 'ဝင်ရောက်မည်',
+          foot: 'ဝဘ်ဆိုက်ဖွင့်တိုင်း တစ်ကြိမ်သာ ထည့်ရန် · Tab/Browser ပိတ်ပြီးပါက ပြန်ထည့်ရပါမည်', empty: 'ဝန်ထမ်းနံပါတ် ထည့်ပါ',
+          checking: 'စစ်ဆေးနေသည်...', welcome: 'ကြိုဆိုပါသည် ', denied: 'ဤနံပါတ်ဖြင့် ဝင်ခွင့်မရှိပါ',
+          offline: 'ချိတ်ဆက်၍မရပါ၊ အင်တာနက် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ' }
+  };
+  var L = TEXT[detectLang()];
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
   function build() {
     if (document.getElementById('ha-gate')) return;
     var gate = document.createElement('div');
@@ -114,13 +148,13 @@
     gate.innerHTML =
       '<form class="ha-card" autocomplete="off" novalidate>' +
         '<div class="ha-logo" aria-hidden="true">🔐</div>' +
-        '<h1 id="ha-gate-title">ยืนยันตัวตนก่อนใช้งาน</h1>' +
-        '<p class="ha-sub">กรุณาใส่รหัสพนักงานของคุณ<br>请输入员工编号 · Enter your employee ID<br>ကျေးဇူးပြု၍ ဝန်ထမ်းနံပါတ် ထည့်ပါ</p>' +
-        '<label for="ha-gate-id" style="position:absolute;left:-9999px">รหัสพนักงาน</label>' +
-        '<input id="ha-gate-id" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน · ဝန်ထမ်းနံပါတ်" maxlength="30" required>' +
-        '<button type="submit">เข้าสู่ระบบ · 进入 · ဝင်ရောက်မည်</button>' +
+        '<h1 id="ha-gate-title">' + esc(L.title) + '</h1>' +
+        '<p class="ha-sub">' + esc(L.sub) + '</p>' +
+        '<label for="ha-gate-id" style="position:absolute;left:-9999px">' + esc(L.ph) + '</label>' +
+        '<input id="ha-gate-id" inputmode="numeric" autocomplete="off" placeholder="' + esc(L.ph) + '" maxlength="30" required>' +
+        '<button type="submit">' + esc(L.btn) + '</button>' +
         '<div class="ha-msg" role="status" aria-live="polite"></div>' +
-        '<div class="ha-foot">ใส่ครั้งเดียวต่อการเปิดเว็บ หากปิดแท็บ/เบราว์เซอร์แล้วต้องใส่ใหม่<br>ဝဘ်ဆိုက်ဖွင့်တိုင်း တစ်ကြိမ်သာ ထည့်ရန် · Tab/Browser ပိတ်ပြီးပါက ပြန်ထည့်ရပါမည်</div>' +
+        '<div class="ha-foot">' + esc(L.foot) + '</div>' +
       '</form>';
     document.body.appendChild(gate);
 
@@ -134,13 +168,13 @@
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var id = norm(input.value);
-      if (!id) { say('กรุณาใส่รหัสพนักงาน · ဝန်ထမ်းနံပါတ် ထည့်ပါ', 'err'); input.focus(); return; }
+      if (!id) { say(L.empty, 'err'); input.focus(); return; }
       btn.disabled = true; input.disabled = true;
-      say('กำลังตรวจสอบ... · စစ်ဆေးနေသည်...');
+      say(L.checking);
       check(id).then(function (res) {
         if (res.allowed) {
           try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ id: id, name: res.name || '', at: Date.now() })); } catch (_) {}
-          say('ยินดีต้อนรับ · ကြိုဆိုပါသည် ' + (res.name || id), 'ok');
+          say(L.welcome + (res.name || id), 'ok');
           setTimeout(function () {
             gate.remove();
             root.classList.remove('ha-gate-locked');
@@ -148,11 +182,11 @@
             window.dispatchEvent(new Event('resize'));
           }, 250);
         } else {
-          say('ไม่พบรหัสนี้ในรายชื่อที่มีสิทธิ์ใช้งาน · 无访问权限 · ဤနံပါတ်ဖြင့် ဝင်ခွင့်မရှိပါ', 'err');
+          say(L.denied, 'err');
           btn.disabled = false; input.disabled = false; input.select(); input.focus();
         }
       }).catch(function () {
-        say('เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่ · အင်တာနက် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ', 'err');
+        say(L.offline, 'err');
         btn.disabled = false; input.disabled = false; input.focus();
       });
     });
