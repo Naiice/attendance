@@ -697,6 +697,9 @@ function handleOTUpdate(payload) {
 
   if (idColIndex === -1) return { status: "error", message: "ไม่พบคอลัมน์รหัสพนักงาน" };
 
+  // คอลัมน์ "กะ" (Shift) ใน Grand_Summary: เติมให้แถวใหม่ และเติมให้แถวเดิมที่ยังว่าง
+  const shiftColIndex = headers.findIndex(h => h === "กะ" || h.toLowerCase() === "shift");
+
   const idRowMap = {}; 
   for (let r = 1; r < rawValues.length; r++) {
     const empId = String(rawValues[r][idColIndex]).trim();
@@ -711,6 +714,9 @@ function handleOTUpdate(payload) {
 
     if (rowIndex !== undefined) {
       sheet.getRange(rowIndex + 1, dateColIndex + 1).setValue(hours);
+      if (shiftColIndex !== -1 && item.shift && rowIndex < rawValues.length && String(rawValues[rowIndex][shiftColIndex] || "").trim() === "") {
+        sheet.getRange(rowIndex + 1, shiftColIndex + 1).setValue(item.shift);
+      }
     } else {
       const rowLength = Math.max(headers.length, dateColIndex + 1);
       const newRow = new Array(rowLength).fill("");
@@ -722,6 +728,7 @@ function handleOTUpdate(payload) {
          if(colName.includes("ไลน์") || colName.includes("Line")) newRow[col] = item.line;
          if(colName.includes("กลุ่ม") || colName.includes("Group")) newRow[col] = item.groupName;
       }
+      if (shiftColIndex !== -1) newRow[shiftColIndex] = item.shift || "";
       newRow[dateColIndex] = hours;
 
       sheet.appendRow(newRow);
