@@ -66,6 +66,15 @@ function doGet(e) {
     }
   }
 
+  // 🆕 checkAccess (ด่านใส่รหัสพนักงานก่อนเข้าเว็บ) อ่านอย่างเดียว ไม่ต้องรอคิว lock
+  if (e && e.parameter && e.parameter.action === 'checkAccess') {
+    try {
+      return jsonResponse(checkWebAccess(e.parameter.id));
+    } catch (err) {
+      return jsonResponse({ success: false, error: err.toString() });
+    }
+  }
+
   // 🆕 lookupEmployee (หน้าลงทะเบียนใบหน้า) อ่านอย่างเดียว ไม่ต้องรอคิว lock
   if (e && e.parameter && e.parameter.action === 'lookupEmployee') {
     try {
@@ -787,6 +796,31 @@ function lookupEmployee(id) {
   const emp = getEmployeeIndex(sheet).byId[empId];
   if (!emp) return { success: false, message: 'ไม่พบรหัสพนักงาน ' + empId + ' ในชีต Attendance' };
   return { success: true, id: emp.id, name: emp.name };
+}
+
+// ==========================================
+// 🔐 สิทธิ์เข้าใช้งานเว็บ (ชีต WebAccess)
+//   A:B = รหัส/ชื่อ ที่ดึงจาก Attendance อัตโนมัติ (สูตร FILTER)
+//   D:E = รหัส/ชื่อ ที่เพิ่มเองภายหลัง
+// ==========================================
+function normalizeAccessId_(v) {
+  return String(v == null ? '' : v).replace(/\s+/g, '').replace(/^'/, '').toUpperCase();
+}
+
+function checkWebAccess(id) {
+  const empId = normalizeAccessId_(id);
+  if (!empId) return { success: true, allowed: false, message: 'กรุณาใส่รหัสพนักงาน' };
+  const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName('WebAccess');
+  if (!sheet) return { success: false, error: 'ไม่พบชีต WebAccess' };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { success: true, allowed: false };
+  const rows = sheet.getRange(2, 1, lastRow - 1, 5).getDisplayValues();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (normalizeAccessId_(r[0]) === empId) return { success: true, allowed: true, id: empId, name: String(r[1] || '').trim() };
+    if (normalizeAccessId_(r[3]) === empId) return { success: true, allowed: true, id: empId, name: String(r[4] || '').trim() };
+  }
+  return { success: true, allowed: false };
 }
 
 function registerUser(id, faceDescriptor) {
