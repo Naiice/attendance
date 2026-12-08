@@ -4003,7 +4003,9 @@
             { id: 'test', name: 'ห้องทดสอบ', sub: '测试房-Cooling', keywords: ['cooling', '测试房', 'ทดสอบ', 'test'], isGlobal: false },
             { id: 'final', name: 'ท้ายไลน์', sub: '后装-Final', keywords: ['final', '后装', 'ท้ายไลน์'], isGlobal: false },
             { id: 'office', name: 'ออฟฟิศ', sub: '办公室-Office', keywords: ['office', '办公室', 'ออฟฟิศ', 'สำนักงาน'], isGlobal: true },
-            { id: 'cost', name: 'คอส', sub: 'Cost-成本', keywords: ['cost', '成本', 'คอส'], isGlobal: true }
+            { id: 'cost', name: 'คอส', sub: 'Cost-成本', keywords: ['cost', '成本', 'คอส'], isGlobal: true },
+            // ล่าม: ในชีต Attendance ไลน์/กลุ่มเป็น "Intern/ Translator" คนที่กลุ่มเป็นออฟฟิศอยู่แล้วให้อยู่การ์ดออฟฟิศที่เดียว
+            { id: 'translator', name: 'ล่าม', sub: '翻译-Translator', keywords: ['translator', 'interpreter', 'ล่าม', '翻译'], isGlobal: true, excludeGroup: ['office', '办公室', 'ออฟฟิศ', 'สำนักงาน'] }
           ];
 
           const [groupState, setGroupState] = useState({
@@ -4012,7 +4014,8 @@
             test: { defaultHours: 2.5, selectedIds: [] },
             final: { defaultHours: 2.5, selectedIds: [] },
             office: { defaultHours: 2.5, selectedIds: [] },
-            cost: { defaultHours: 2.5, selectedIds: [] }
+            cost: { defaultHours: 2.5, selectedIds: [] },
+            translator: { defaultHours: 2.5, selectedIds: [] }
           });
 
           const formatThaiDate = (dateStr) => {
@@ -4176,7 +4179,8 @@
                     const baseList = group.isGlobal ? filteredActiveEmployees : productionEmps;
                     const members = baseList.filter(u => {
                       const targetStr = [u.group, u.role, u.role2, u.role3, u.role4, u.fullRowStr].join(' ').toLowerCase();
-                      const matchesGroup = group.keywords.some(k => targetStr.includes(k.toLowerCase()));
+                      const excluded = (group.excludeGroup || []).some(k => String(u.group || '').toLowerCase().includes(k.toLowerCase()));
+                      const matchesGroup = !excluded && group.keywords.some(k => targetStr.includes(k.toLowerCase()));
                       const matchesSearch = !searchTerm || String(u.id).toLowerCase().includes(searchTerm.toLowerCase()) || String(u.name).toLowerCase().includes(searchTerm.toLowerCase());
                       return matchesGroup && matchesSearch;
                     });
