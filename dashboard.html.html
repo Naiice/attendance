@@ -40,6 +40,7 @@
     right: { label: 'Right', cam: [135, 14, 0.01],  target: [0, 4, 0] }
   };
   const OVERVIEW = { th: 'ภาพรวม', en: 'Overview', zh: '总览', my: 'ခြုံငုံ' };
+  const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
   function createWorld() {
     const scene = new THREE.Scene();
@@ -295,17 +296,19 @@
         controls.enableDamping = true;
         controls.maxPolarAngle = Math.PI / 2 - 0.03;
         controls.minDistance = 12; controls.maxDistance = 220;
-        controls.enableZoom = false; // page scroll stays free; Ctrl/Cmd + wheel zooms
+        controls.enableZoom = TOUCH; // desktop: page scroll stays free, Ctrl/Cmd + wheel zooms; phones: pinch zooms
         controls.update();
       }
-      const onWheel = (ev) => { if (controls) controls.enableZoom = ev.ctrlKey || ev.metaKey; };
+      const onWheel = (ev) => { if (controls && !TOUCH) controls.enableZoom = ev.ctrlKey || ev.metaKey; };
       el.addEventListener('wheel', onWheel, { capture: true, passive: true });
 
       let anim = null, W = 1, H = 1;
       const resize = () => {
         W = el.clientWidth || 1; H = el.clientHeight || 1;
         renderer.setSize(W, H, false);
-        camera.aspect = W / H; camera.updateProjectionMatrix();
+        camera.aspect = W / H;
+        camera.fov = W / H < 1 ? 52 : W / H < 1.4 ? 38 : 28; // portrait phones need a wider lens to fit the line
+        camera.updateProjectionMatrix();
       };
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
 
@@ -400,7 +403,7 @@
           style: { '--c': p.color || '#22c55e' } },
         p.kind === 'leader' ? h('em', null, 'LEADER') : p.kind === 'supervisor' ? h('em', null, 'SUP') : null,
         p.name)),
-      h('div', { className: 'f3d-hint', 'data-html2canvas-ignore': 'true' }, 'Ctrl/Cmd + scroll = zoom · ' + tr('เลือกโซนเพื่อดูชื่อ')));
+      h('div', { className: 'f3d-hint', 'data-html2canvas-ignore': 'true' }, (TOUCH ? tr('ใช้สองนิ้วซูม') : 'Ctrl/Cmd + scroll = zoom') + ' · ' + tr('เลือกโซนเพื่อดูชื่อ')));
   }
   window.Factory3DView = Factory3DView;
 })();
@@ -409,6 +412,9 @@
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600;1,700&display=swap');
+        /* Dashboard pop-ups: keep floating widgets from covering them, and stop the page behind from scrolling */
+        body.dash-modal-open { overflow: hidden; }
+        body.dash-modal-open #haier-companion, body.dash-modal-open .g-theme-btn, body.dash-modal-open .hmd-mobile-fab { display: none !important; }
         body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; }
         
         /* Custom Scrollbar */
@@ -1940,6 +1946,9 @@
             const [absentUpdates, setAbsentUpdates] = useState({});
             const [isSavingAbsent, setIsSavingAbsent] = useState(false);
             const [absentSaveStatus, setAbsentSaveStatus] = useState(null);
+            const [absentSearch, setAbsentSearch] = useState('');
+            const [absentFilters, setAbsentFilters] = useState({ line: '', group: '', status: '' });
+            const absentSearchRef = useRef(null);
 
             const [presentUpdates, setPresentUpdates] = useState({});
             const [isSavingPresent, setIsSavingPresent] = useState(false);
@@ -1990,9 +1999,17 @@
             };
 
             useEffect(() => {
+                const open = showAbsentModal || showWarningModal || showPresentModal;
+                document.body.classList.toggle('dash-modal-open', open);
+                return () => document.body.classList.remove('dash-modal-open');
+            }, [showAbsentModal, showWarningModal, showPresentModal]);
+
+            useEffect(() => {
                 setAbsentUpdates({});
                 setAbsentSaveStatus(null);
                 setIsSavingAbsent(false);
+                setAbsentSearch('');
+                setAbsentFilters({ line: '', group: '', status: '' });
             }, [rawDate, showAbsentModal]);
 
             useEffect(() => {
@@ -2055,6 +2072,16 @@
             const isAnomaly = absentRate >= 10;
 
             const nonPresentEmployees = filtered.filter(e => !['มาปกติ', 'สาย'].includes(e.status));
+            const absentOptions = (key) => [...new Set(nonPresentEmployees.map(e => String(e[key] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
+            const absentQuery = absentSearch.trim().toLowerCase();
+            const visibleAbsentEmployees = nonPresentEmployees.filter(e =>
+                (!absentFilters.line || String(e.line || '').trim() === absentFilters.line) &&
+                (!absentFilters.group || String(e.group || '').trim() === absentFilters.group) &&
+                (!absentFilters.status || e.status === absentFilters.status) &&
+                (!absentQuery || String(e.id || '').toLowerCase().includes(absentQuery) || String(e.name || '').toLowerCase().includes(absentQuery))
+            );
+            const absentFilterActive = !!(absentQuery || absentFilters.line || absentFilters.group || absentFilters.status);
+            const checkedAbsentIds = Object.keys(absentUpdates).filter(id => absentUpdates[id]?.checked);
             
             const absenceSummary = nonPresentEmployees.reduce((acc, curr) => {
                 acc[curr.status] = (acc[curr.status] || 0) + 1;
@@ -2159,15 +2186,32 @@
                 }));
             };
 
+            // Applies to the rows currently shown (after search/filter); selections outside the view are kept
             const handleSelectAllAbsent = (e) => {
                 const checked = e.target.checked;
-                const newUpdates = {};
-                if (checked) {
-                    nonPresentEmployees.forEach(emp => {
-                        newUpdates[emp.id] = { checked: true, status: emp.status === 'ไม่มีข้อมูล' ? 'มาปกติ' : emp.status };
+                setAbsentUpdates(prev => {
+                    const next = { ...prev };
+                    visibleAbsentEmployees.forEach(emp => {
+                        if (checked) {
+                            if (!next[emp.id]?.checked) next[emp.id] = { checked: true, status: emp.status === 'ไม่มีข้อมูล' ? 'มาปกติ' : emp.status };
+                        } else {
+                            delete next[emp.id];
+                        }
                     });
-                }
-                setAbsentUpdates(newUpdates);
+                    return next;
+                });
+            };
+
+            // Enter in the search box: an exact ID match (or the only result) gets checked, then the box is cleared for the next ID
+            const handleAbsentSearchKey = (e) => {
+                if (e.key !== 'Enter') return;
+                const q = absentSearch.trim().toLowerCase();
+                if (!q) return;
+                const hit = visibleAbsentEmployees.find(emp => String(emp.id).toLowerCase() === q) || (visibleAbsentEmployees.length === 1 ? visibleAbsentEmployees[0] : null);
+                if (!hit) return;
+                e.preventDefault();
+                if (!absentUpdates[hit.id]?.checked) toggleAbsentCheck(hit.id, hit.status);
+                setAbsentSearch('');
             };
 
             const handleSaveAbsentStatus = async () => {
@@ -2500,6 +2544,34 @@
                                     );
                                 })()
                             )}
+                            {mapMode !== '3d' && (() => {
+                                // Phones: supervisors sit above the map instead of taking width beside it
+                                const sups = filtered.filter(e => matchesRoleKeywords(e, SUPERVISOR_KEYWORDS));
+                                const looseLeads = filtered.filter(e => !matchesRoleKeywords(e, SUPERVISOR_KEYWORDS) && matchesRoleKeywords(e, LEADER_KEYWORDS) && !SECTIONS.some(sec => sectionEmployees([e], sec).length));
+                                return (
+                                    <div className="sm:hidden mb-2 space-y-2">
+                                        <div className="flex items-center gap-3 bg-white border border-[#e9d5ff] rounded-2xl shadow-sm px-3 py-2">
+                                            <h5 className="text-[11px] font-black text-[#581c87] uppercase italic tracking-widest flex items-center gap-1.5 shrink-0">
+                                                <i className="fa-solid fa-shield-halved"></i> SUPERVISOR
+                                            </h5>
+                                            <div className="flex flex-wrap gap-1">
+                                                {sups.length > 0 ? sups.map((e, i) => <PersonMapIcon key={i} employee={e} groupName="SUPERVISORS" tooltipPos="bottom" />) : <span className="text-[11px] font-bold text-slate-300">–</span>}
+                                            </div>
+                                        </div>
+                                        {looseLeads.length > 0 && (
+                                            <div className="flex items-center gap-3 bg-white border border-[#6ee7b7] rounded-2xl shadow-sm px-3 py-2">
+                                                <h5 className="text-[11px] font-black text-[#064e3b] uppercase italic tracking-widest flex items-center gap-1.5 shrink-0">
+                                                    <i className="fa-solid fa-medal"></i> LEADER
+                                                </h5>
+                                                <div className="flex flex-wrap gap-1">
+                                                    {looseLeads.map((e, i) => <PersonMapIcon key={i} employee={e} groupName="LEADERS" tooltipPos="bottom" />)}
+                                                </div>
+                                            </div>
+                                        )}
+                                        <p className="text-[11px] font-bold text-slate-400 text-right">{tr("ปัดซ้าย-ขวาเพื่อดูโซนอื่น")} <i className="fa-solid fa-arrows-left-right ml-1"></i></p>
+                                    </div>
+                                );
+                            })()}
                             <div className={"w-full overflow-x-auto pb-8 pt-4 px-4 -mx-4 hide-scrollbar" + (mapMode === '3d' ? ' hidden' : '')}>
                                 {(() => {
                                     const supervisors = filtered.filter(e => matchesRoleKeywords(e, SUPERVISOR_KEYWORDS));
@@ -2508,8 +2580,8 @@
                                     const unplacedLeaders = leaders.filter(e => !leadersBySection.some(list => list.includes(e)));
                                     const keyPeople = new Set([...supervisors, ...leaders]);
                                     return (
-                                <div className="flex items-end gap-4 min-w-[1060px] w-full">
-                                    <div className="w-[140px] shrink-0 h-[380px] flex items-center">
+                                <div className="flex items-end gap-4 min-w-[900px] sm:min-w-[1060px] w-full">
+                                    <div className="w-[140px] shrink-0 h-[380px] items-center hidden sm:flex">
                                         <div className="w-full bg-white border border-[#e9d5ff] rounded-[1.5rem] shadow-sm px-3 py-4 flex flex-col items-center gap-3 relative z-20">
                                             <h5 className="text-[11px] font-black text-[#581c87] uppercase italic tracking-widest flex items-center gap-1.5 border-b border-[#e9d5ff] pb-1.5 w-full justify-center">
                                                 <i className="fa-solid fa-shield-halved"></i> SUPERVISOR
@@ -2705,32 +2777,139 @@
                     )}
 
                     {showAbsentModal && (
-                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-                            <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100">
-                                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                                    <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
-                                        <div className="w-10 h-10 bg-amber-100 text-amber-500 rounded-xl flex items-center justify-center">
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-0 sm:p-4">
+                            <div className="bg-white rounded-t-[1.5rem] sm:rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[94dvh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100">
+                                <div className="px-4 py-3 sm:p-6 border-b border-slate-100 flex justify-between items-center gap-3 bg-slate-50">
+                                    <h3 className="text-[15px] leading-snug sm:text-xl font-black text-slate-800 flex items-center gap-3 min-w-0">
+                                        <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 bg-amber-100 text-amber-500 rounded-xl flex items-center justify-center">
                                             <i className="fa-solid fa-user-slash"></i>
                                         </div> {tr("จัดการรายชื่อพนักงานที่ไม่ได้มาทำงาน - 缺勤/请假管理")} </h3>
-                                    <button onClick={() => setShowAbsentModal(false)} className="w-10 h-10 bg-white border border-slate-200 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors shadow-sm">
+                                    <button onClick={() => setShowAbsentModal(false)} aria-label={tr("ปิด")} className="w-10 h-10 shrink-0 bg-white border border-slate-200 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors shadow-sm">
                                         <i className="fa-solid fa-xmark text-lg"></i>
                                     </button>
                                 </div>
-                                <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-white">
-                                    <div className="flex flex-wrap gap-3 mb-6">
-                                        <div className="bg-slate-800 text-white px-4 py-2.5 rounded-xl shadow-sm text-sm font-black flex items-center gap-2"> {tr("รวมทั้งหมด")} <span className="bg-white/20 px-2.5 py-0.5 rounded-md">{nonPresentEmployees.length}</span>
-                                        </div>
+                                <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 bg-white">
+                                    <div className="flex gap-2 sm:gap-3 mb-4 sm:mb-6 overflow-x-auto sm:flex-wrap hide-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+                                        <button type="button" aria-pressed={!absentFilters.status} onClick={() => setAbsentFilters(f => ({ ...f, status: '' }))} className={`shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm text-xs sm:text-sm font-black flex items-center gap-2 transition-all ${!absentFilters.status ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-white'}`}> {tr("รวมทั้งหมด")} <span className={`px-2.5 py-0.5 rounded-md ${!absentFilters.status ? 'bg-white/20' : 'bg-slate-200'}`}>{nonPresentEmployees.length}</span>
+                                        </button>
                                         {Object.entries(absenceSummary).map(([status, count]) => {
                                             const config = STATUS_LEGEND.find(l => status.includes(l.label)) || { bg: 'bg-slate-200', color: 'text-slate-500' };
+                                            const active = absentFilters.status === status;
                                             return (
-                                                <div key={status} className={`px-4 py-2.5 rounded-xl shadow-sm border border-slate-100 text-sm font-bold flex items-center gap-2 bg-slate-50 ${config.color}`}>
+                                                <button type="button" key={status} aria-pressed={active} onClick={() => setAbsentFilters(f => ({ ...f, status: active ? '' : status }))} className={`shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm border text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${active ? 'bg-white border-slate-800 ring-2 ring-slate-800/10' : 'bg-slate-50 border-slate-100 hover:bg-white'} ${config.color}`}>
                                                     {tr(status)} <span className={`px-2.5 py-0.5 rounded-md text-white font-black ${config.bg}`}>{count}</span>
-                                                </div>
+                                                </button>
                                             );
                                         })}
                                     </div>
+
+                                    <div className="flex flex-col sm:flex-row gap-3 sm:items-center mb-3">
+                                        <div className="relative flex-1">
+                                            <i className="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                                            <input
+                                                ref={absentSearchRef}
+                                                type="text"
+                                                value={absentSearch}
+                                                onChange={(e) => setAbsentSearch(e.target.value)}
+                                                onKeyDown={handleAbsentSearchKey}
+                                                enterKeyHint="done"
+                                                autoComplete="off"
+                                                placeholder={tr("ค้นหารหัส/ชื่อ แล้วกด Enter เพื่อเลือก")}
+                                                className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm font-bold text-slate-700 outline-none focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-100 transition-all"
+                                            />
+                                            {absentSearch && (
+                                                <button type="button" aria-label={tr("ล้างคำค้นหา")} onClick={() => { setAbsentSearch(''); absentSearchRef.current && absentSearchRef.current.focus(); }} className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-50">
+                                                    <i className="fa-solid fa-xmark text-xs"></i>
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2 text-[12px] font-bold text-slate-500 whitespace-nowrap">
+                                            {tr("แสดง")} <span className="text-slate-800 font-black">{visibleAbsentEmployees.length}</span> / {nonPresentEmployees.length} {tr("คน")}
+                                            {absentFilterActive && (
+                                                <button type="button" onClick={() => { setAbsentSearch(''); setAbsentFilters({ line: '', group: '', status: '' }); }} className="ml-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200 transition-colors">
+                                                    <i className="fa-solid fa-filter-circle-xmark mr-1"></i>{tr("ล้างตัวกรอง")}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="sm:hidden mb-3 space-y-2">
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {[['line', 'ไลน์', absentOptions('line')], ['group', 'กลุ่ม', absentOptions('group')], ['status', 'สถานะเดิม', Object.keys(absenceSummary)]].map(([key, label, opts]) => (
+                                                <select key={key} aria-label={tr(label)} value={absentFilters[key]} onChange={(e) => setAbsentFilters(f => ({ ...f, [key]: e.target.value }))}
+                                                    className={`w-full text-base font-bold rounded-xl px-3 py-2 border outline-none ${key === 'status' ? 'col-span-2' : ''} ${absentFilters[key] ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-500'}`}>
+                                                    <option value="">{tr(label)}: {tr("ทั้งหมด")}</option>
+                                                    {opts.map(v => <option key={v} value={v}>{tr(v)}</option>)}
+                                                </select>
+                                            ))}
+                                        </div>
+                                        {visibleAbsentEmployees.length > 0 && (
+                                            <label className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[13px] font-black text-slate-600">
+                                                <input type="checkbox" onChange={handleSelectAllAbsent}
+                                                    checked={visibleAbsentEmployees.every(emp => absentUpdates[emp.id]?.checked)}
+                                                    className="w-5 h-5 rounded accent-amber-500" />
+                                                {tr("เลือกทั้งหมดที่แสดง")} ({visibleAbsentEmployees.length})
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    {checkedAbsentIds.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5 mb-4 p-2.5 rounded-xl bg-amber-50/60 border border-amber-100">
+                                            <span className="text-[11px] font-black text-amber-700 mr-1"><i className="fa-solid fa-square-check mr-1"></i>{tr("เลือกไว้แล้ว")}</span>
+                                            {checkedAbsentIds.map(id => {
+                                                const emp = nonPresentEmployees.find(e => e.id === id);
+                                                return (
+                                                    <span key={id} className="inline-flex items-center gap-1 bg-white border border-amber-200 text-amber-800 rounded-full pl-2.5 pr-1 py-0.5 text-[11px] font-bold">
+                                                        {id}{emp?.name ? <span className="text-slate-400 font-semibold">· {emp.name}</span> : null}
+                                                        <button type="button" aria-label={`${tr("เอาออก")} ${id}`} onClick={() => toggleAbsentCheck(id, emp?.status)} className="w-5 h-5 rounded-full text-amber-400 hover:text-rose-500 hover:bg-rose-50">
+                                                            <i className="fa-solid fa-xmark text-[10px]"></i>
+                                                        </button>
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                     
-                                    <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                                    <div className="sm:hidden space-y-2">
+                                        {visibleAbsentEmployees.length > 0 ? visibleAbsentEmployees.map((emp, idx) => {
+                                            const config = STATUS_LEGEND.find(l => emp.status.includes(l.label)) || { bg: 'bg-slate-200', color: 'text-slate-500' };
+                                            const updateData = absentUpdates[emp.id] || { checked: false, status: emp.status === 'ไม่มีข้อมูล' ? 'มาปกติ' : emp.status };
+                                            return (
+                                                <div key={emp.id || idx} className={`rounded-2xl border p-3 transition-colors ${updateData.checked ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-white'}`}>
+                                                    <label className="flex items-start gap-3 cursor-pointer">
+                                                        <input type="checkbox" checked={updateData.checked} onChange={() => toggleAbsentCheck(emp.id, emp.status)}
+                                                            className="mt-0.5 w-5 h-5 shrink-0 rounded accent-amber-500" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <p className="font-black text-slate-800 text-[14px] leading-snug break-words">{emp.name || 'ไม่ระบุ'}</p>
+                                                                <span className={`${config.bg} shrink-0 text-white px-2.5 py-0.5 rounded-full text-[10px] font-black`}>{tr(emp.status)}</span>
+                                                            </div>
+                                                            <p className="mt-1 text-[12px] font-bold text-slate-500 flex flex-wrap items-center gap-1.5">
+                                                                <span>{emp.id}</span>
+                                                                <span className="text-blue-600 font-black bg-blue-50 px-2 py-0.5 rounded-md text-[10px] uppercase">{emp.line}</span>
+                                                                <span>{emp.group}</span>
+                                                            </p>
+                                                        </div>
+                                                    </label>
+                                                    <div className="mt-2 pl-8 flex items-center gap-2">
+                                                        <span className="text-[11px] font-black text-slate-400 whitespace-nowrap">{tr("เปลี่ยนสถานะใหม่")}</span>
+                                                        <select value={updateData.status} onChange={(e) => changeAbsentStatus(emp.id, e.target.value)}
+                                                            className={`flex-1 text-base font-bold border rounded-lg px-2 py-1.5 outline-none ${updateData.checked ? 'border-amber-400 bg-white text-amber-700' : 'border-slate-200 bg-slate-50 text-slate-500'}`}>
+                                                            {STATUS_LEGEND.filter(l => l.label !== 'ไม่มีข้อมูล').map(l => (
+                                                                <option key={l.label} value={l.label}>{tr(l.label)}</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                            );
+                                        }) : (
+                                            <p className="px-4 py-10 text-center text-slate-400 italic font-bold">
+                                                {nonPresentEmployees.length > 0 ? tr("ไม่พบรายชื่อที่ตรงกับการค้นหา/ตัวกรอง") : tr("มาครบทุกคน ไม่มีผู้ขาด/ลางาน")}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="hidden sm:block rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                                         <div className="overflow-x-auto hide-scrollbar w-full">
                                             <table className="w-full text-left text-sm min-w-[600px]">
                                                 <thead className="bg-slate-50 text-slate-500 font-black text-[11px] uppercase tracking-widest border-b border-slate-200">
@@ -2739,25 +2918,41 @@
                                                             <input 
                                                                 type="checkbox" 
                                                                 onChange={handleSelectAllAbsent} 
-                                                                checked={nonPresentEmployees.length > 0 && Object.values(absentUpdates).filter(u => u.checked).length === nonPresentEmployees.length}
+                                                                checked={visibleAbsentEmployees.length > 0 && visibleAbsentEmployees.every(emp => absentUpdates[emp.id]?.checked)}
                                                                 className="w-4 h-4 rounded text-amber-500 accent-amber-500 cursor-pointer" 
                                                             />
                                                         </th>
-                                                        <th className="px-4 py-4">{tr("รหัสพนักงาน")}</th>
-                                                        <th className="px-4 py-4">{tr("ชื่อ-นามสกุล")}</th>
-                                                        <th className="px-4 py-4">{tr("สายการผลิต / กลุ่ม")}</th>
-                                                        <th className="px-4 py-4 text-center">{tr("สถานะเดิม")}</th>
-                                                        <th className="px-4 py-4">{tr("เปลี่ยนสถานะใหม่")}</th>
+                                                        <th className="px-4 py-4 whitespace-nowrap">{tr("รหัสพนักงาน")}</th>
+                                                        <th className="px-4 py-4 whitespace-nowrap">{tr("ชื่อ-นามสกุล")}</th>
+                                                        <th className="px-4 py-3">
+                                                            <div className="flex gap-1.5">
+                                                                {[['line', 'สายการผลิต'], ['group', 'กลุ่ม']].map(([key, label]) => (
+                                                                    <select key={key} aria-label={tr(label)} value={absentFilters[key]} onChange={(e) => setAbsentFilters(f => ({ ...f, [key]: e.target.value }))}
+                                                                        className={`text-[11px] font-black tracking-widest rounded-lg px-2 py-1.5 border outline-none cursor-pointer max-w-[150px] ${absentFilters[key] ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'}`}>
+                                                                        <option value="">{tr(label)}: {tr("ทั้งหมด")}</option>
+                                                                        {absentOptions(key).map(v => <option key={v} value={v}>{tr(v)}</option>)}
+                                                                    </select>
+                                                                ))}
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-4 py-3 text-center">
+                                                            <select aria-label={tr("สถานะเดิม")} value={absentFilters.status} onChange={(e) => setAbsentFilters(f => ({ ...f, status: e.target.value }))}
+                                                                className={`text-[11px] font-black tracking-widest rounded-lg px-2 py-1.5 border outline-none cursor-pointer ${absentFilters.status ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'}`}>
+                                                                <option value="">{tr("สถานะเดิม")}: {tr("ทั้งหมด")}</option>
+                                                                {Object.keys(absenceSummary).map(v => <option key={v} value={v}>{tr(v)}</option>)}
+                                                            </select>
+                                                        </th>
+                                                        <th className="px-4 py-4 whitespace-nowrap">{tr("เปลี่ยนสถานะใหม่")}</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100 font-bold text-slate-600">
-                                                    {nonPresentEmployees.length > 0 ? (
-                                                        nonPresentEmployees.map((emp, idx) => {
+                                                    {visibleAbsentEmployees.length > 0 ? (
+                                                        visibleAbsentEmployees.map((emp, idx) => {
                                                             const config = STATUS_LEGEND.find(l => emp.status.includes(l.label)) || { bg: 'bg-slate-200', color: 'text-slate-500' };
                                                             const updateData = absentUpdates[emp.id] || { checked: false, status: emp.status === 'ไม่มีข้อมูล' ? 'มาปกติ' : emp.status };
                                                             
                                                             return (
-                                                                <tr key={idx} className={`transition-colors ${updateData.checked ? 'bg-amber-50/40' : 'hover:bg-slate-50/50'}`}>
+                                                                <tr key={emp.id || idx} className={`transition-colors ${updateData.checked ? 'bg-amber-50/40' : 'hover:bg-slate-50/50'}`}>
                                                                     <td className="px-4 py-4 text-center">
                                                                         <input 
                                                                             type="checkbox" 
@@ -2795,7 +2990,11 @@
                                                     ) : (
                                                         <tr>
                                                             <td colSpan="6" className="px-6 py-12 text-center text-slate-400 italic font-bold">
-                                                                <i className="fa-regular fa-face-smile text-2xl block mb-2 opacity-50"></i> {tr("มาครบทุกคน ไม่มีผู้ขาด/ลางาน")} </td>
+                                                                {nonPresentEmployees.length > 0 ? (
+                                                                    <><i className="fa-solid fa-magnifying-glass text-2xl block mb-2 opacity-50"></i> {tr("ไม่พบรายชื่อที่ตรงกับการค้นหา/ตัวกรอง")}</>
+                                                                ) : (
+                                                                    <><i className="fa-regular fa-face-smile text-2xl block mb-2 opacity-50"></i> {tr("มาครบทุกคน ไม่มีผู้ขาด/ลางาน")}</>
+                                                                )} </td>
                                                         </tr>
                                                     )}
                                                 </tbody>
@@ -2803,7 +3002,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row justify-between items-center gap-4">
+                                <div className="px-4 pt-3 sm:p-4 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row justify-between items-center gap-2 sm:gap-4" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
                                     <div className="text-sm font-bold text-slate-600"> {tr("เลือกเพื่ออัปเดต")} <span className="text-amber-600 font-black bg-white px-2 py-0.5 rounded border border-amber-100 shadow-sm mx-1">{Object.values(absentUpdates).filter(u => u.checked).length}</span> {tr("รายการ")} </div>
                                     <div className="flex flex-col sm:flex-row gap-3 items-center w-full sm:w-auto">
                                         {absentSaveStatus && (
