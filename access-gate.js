@@ -31,7 +31,7 @@
     'html.ha-gate-locked, html.ha-gate-locked body { overflow: hidden !important; }',
     'html.ha-gate-locked body > *:not(#ha-gate) { visibility: hidden !important; }',
     '#ha-gate { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 20px;',
-    '  background: linear-gradient(135deg, #0b3d63 0%, #0e5f8f 55%, #0aa2c0 100%); font-family: Sarabun, "Noto Sans Thai", system-ui, sans-serif; visibility: visible !important; }',
+    '  background: linear-gradient(135deg, #0b3d63 0%, #0e5f8f 55%, #0aa2c0 100%); font-family: Sarabun, "Noto Sans Thai", "Noto Sans Myanmar", "Myanmar Text", "Myanmar Sangam MN", system-ui, sans-serif; visibility: visible !important; }',
     '#ha-gate .ha-card { width: 100%; max-width: 380px; background: #fff; border-radius: 22px; padding: 30px 26px 24px; box-shadow: 0 24px 70px rgba(4,25,45,.45); color: #18324a; text-align: center; }',
     '#ha-gate .ha-logo { width: 62px; height: 62px; margin: 0 auto 14px; border-radius: 18px; background: #e8f3fb; display: flex; align-items: center; justify-content: center; font-size: 30px; }',
     '#ha-gate h1 { font-size: 21px; font-weight: 700; margin: 0 0 4px; color: #0b4f7c; }',
@@ -115,12 +115,12 @@
       '<form class="ha-card" autocomplete="off" novalidate>' +
         '<div class="ha-logo" aria-hidden="true">🔐</div>' +
         '<h1 id="ha-gate-title">ยืนยันตัวตนก่อนใช้งาน</h1>' +
-        '<p class="ha-sub">กรุณาใส่รหัสพนักงานของคุณ<br>请输入员工编号 · Enter your employee ID</p>' +
+        '<p class="ha-sub">กรุณาใส่รหัสพนักงานของคุณ<br>请输入员工编号 · Enter your employee ID<br>ကျေးဇူးပြု၍ ဝန်ထမ်းနံပါတ် ထည့်ပါ</p>' +
         '<label for="ha-gate-id" style="position:absolute;left:-9999px">รหัสพนักงาน</label>' +
-        '<input id="ha-gate-id" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน" maxlength="30" required>' +
-        '<button type="submit">เข้าสู่ระบบ · 进入</button>' +
+        '<input id="ha-gate-id" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน · ဝန်ထမ်းနံပါတ်" maxlength="30" required>' +
+        '<button type="submit">เข้าสู่ระบบ · 进入 · ဝင်ရောက်မည်</button>' +
         '<div class="ha-msg" role="status" aria-live="polite"></div>' +
-        '<div class="ha-foot">ใส่ครั้งเดียวต่อการเปิดเว็บ หากปิดแท็บ/เบราว์เซอร์แล้วต้องใส่ใหม่</div>' +
+        '<div class="ha-foot">ใส่ครั้งเดียวต่อการเปิดเว็บ หากปิดแท็บ/เบราว์เซอร์แล้วต้องใส่ใหม่<br>ဝဘ်ဆိုက်ဖွင့်တိုင်း တစ်ကြိမ်သာ ထည့်ရန် · Tab/Browser ပိတ်ပြီးပါက ပြန်ထည့်ရပါမည်</div>' +
       '</form>';
     document.body.appendChild(gate);
 
@@ -134,13 +134,13 @@
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var id = norm(input.value);
-      if (!id) { say('กรุณาใส่รหัสพนักงาน', 'err'); input.focus(); return; }
+      if (!id) { say('กรุณาใส่รหัสพนักงาน · ဝန်ထမ်းနံပါတ် ထည့်ပါ', 'err'); input.focus(); return; }
       btn.disabled = true; input.disabled = true;
-      say('กำลังตรวจสอบ...');
+      say('กำลังตรวจสอบ... · စစ်ဆေးနေသည်...');
       check(id).then(function (res) {
         if (res.allowed) {
           try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ id: id, name: res.name || '', at: Date.now() })); } catch (_) {}
-          say('ยินดีต้อนรับ ' + (res.name || id), 'ok');
+          say('ยินดีต้อนรับ · ကြိုဆိုပါသည် ' + (res.name || id), 'ok');
           setTimeout(function () {
             gate.remove();
             root.classList.remove('ha-gate-locked');
@@ -148,11 +148,11 @@
             window.dispatchEvent(new Event('resize'));
           }, 250);
         } else {
-          say('ไม่พบรหัสนี้ในรายชื่อที่มีสิทธิ์ใช้งาน · 无访问权限', 'err');
+          say('ไม่พบรหัสนี้ในรายชื่อที่มีสิทธิ์ใช้งาน · 无访问权限 · ဤနံပါတ်ဖြင့် ဝင်ခွင့်မရှိပါ', 'err');
           btn.disabled = false; input.disabled = false; input.select(); input.focus();
         }
       }).catch(function () {
-        say('เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่', 'err');
+        say('เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่ · အင်တာနက် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ', 'err');
         btn.disabled = false; input.disabled = false; input.focus();
       });
     });
