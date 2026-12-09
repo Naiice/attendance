@@ -95,7 +95,8 @@ function doGet(e) {
       } else if (action === 'getConfig') {
         return jsonResponse(getConfig());
       } else if (action === 'getKnownFaces') {
-        return jsonResponse(getKnownFaces());
+        // ปิดแล้ว: เคยส่งข้อมูลใบหน้าพนักงานทุกคนให้ใครก็ได้ที่มีลิงก์ หน้าสแกนใช้ Supabase (match_face) แทน
+        return jsonResponse({ error: 'getKnownFaces ถูกปิดแล้ว หน้าสแกนใช้ Supabase แทน' });
       } else if (action === 'getStockData') {
         return jsonResponse(getStockData());
       } else {
