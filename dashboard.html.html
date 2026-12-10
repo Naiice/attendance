@@ -546,8 +546,10 @@
             #root .suite-tabs { padding-left: 16px; padding-right: 16px; }
             #root .suite-filters { gap: 10px; padding: 10px 16px; }
             .suite-filters button { min-height: 36px; }
-            #root .suite-kpi { padding: 14px 10px; gap: 9px; }
-            .suite-kpi > div > p:first-child { font-size: 24px; }
+            #root .suite-kpi { padding: 10px 12px; gap: 10px; border-radius: 12px; }
+            .suite-kpi > i { padding: 8px; font-size: 15px !important; border-radius: 9px; flex-shrink: 0; }
+            .suite-kpi > div > p:first-child { font-size: 20px; }
+            .suite-kpi > div > p:last-child { font-size: 10px; margin-top: 3px; line-height: 1.25; }
             #dashboard-capture-area { border-radius: 16px; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -2497,25 +2499,25 @@
                                 )}
                             </button>
 
-                            <button onClick={() => setShowPresentModal(true)} className="shrink-0 bg-emerald-500 text-white px-4 h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none" title={tr("คนมาทำงาน")}>
-                                <i className="fa-solid fa-user-check"></i> <span className="whitespace-nowrap hidden sm:inline">{tr("คนมาทำงาน - 出勤")}</span>
+                            <button onClick={() => setShowPresentModal(true)} className="shrink-0 bg-emerald-500 text-white px-3 sm:px-4 min-h-10 py-1.5 sm:py-0 sm:h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none" title={tr("คนมาทำงาน")}>
+                                <i className="fa-solid fa-user-check"></i> <span className="text-[12px] sm:text-[13px] leading-tight text-center sm:whitespace-nowrap">{tr("คนมาทำงาน - 出勤")}</span>
                             </button>
 
-                            <button onClick={() => setShowAbsentModal(true)} className="shrink-0 bg-amber-500 text-white px-4 h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none" title={tr("ดูรายชื่อผู้ขาด/ลา")}>
-                                <i className="fa-solid fa-user-slash"></i> <span className="whitespace-nowrap hidden sm:inline">{tr("ดูผู้ขาด/ลา - 缺勤/请假")}</span>
+                            <button onClick={() => setShowAbsentModal(true)} className="shrink-0 bg-amber-500 text-white px-3 sm:px-4 min-h-10 py-1.5 sm:py-0 sm:h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none" title={tr("ดูรายชื่อผู้ขาด/ลา")}>
+                                <i className="fa-solid fa-user-slash"></i> <span className="text-[12px] sm:text-[13px] leading-tight text-center sm:whitespace-nowrap">{tr("ดูผู้ขาด/ลา - 缺勤/请假")}</span>
                             </button>
 
-                            <button onClick={handleShareWeChat} disabled={isCapturing} className="shrink-0 bg-[#07c160] text-white px-4 h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none disabled:opacity-50" title={tr("แชร์เข้า WeChat")}>
+                            <button onClick={handleShareWeChat} disabled={isCapturing} className="shrink-0 bg-[#07c160] text-white px-3 sm:px-4 min-h-10 py-1.5 sm:py-0 sm:h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer gap-2 text-[13px] font-bold border-none outline-none disabled:opacity-50" title={tr("แชร์เข้า WeChat")}>
                                 {isCapturing ? <i className="fa-solid fa-spinner fa-spin text-lg"></i> : <i className="fa-brands fa-weixin text-lg"></i>}
-                                <span className="whitespace-nowrap hidden sm:inline">{isCapturing ? tr("กำลังแคป...") : 'WeChat'}</span>
+                                <span className="text-[12px] sm:text-[13px] leading-tight text-center sm:whitespace-nowrap">{isCapturing ? tr("กำลังแคป...") : 'WeChat'}</span>
                             </button>
 
                             <div className="flex gap-2">
                                 <button onClick={handleDownloadCSV} className="flex-1 sm:w-10 sm:flex-none shrink-0 bg-emerald-500 text-white h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer border-none outline-none" title={tr("ดาวน์โหลด CSV")}>
-                                    <i className="fa-solid fa-file-csv text-sm"></i>
+                                    <i className="fa-solid fa-file-csv text-sm"></i><span className="sm:hidden ml-1.5 text-[12px] font-bold">CSV</span>
                                 </button>
                                 <button onClick={() => window.print()} className="flex-1 sm:w-10 sm:flex-none shrink-0 bg-slate-700 text-white h-10 rounded-[14px] flex items-center justify-center shadow-md transform hover:scale-105 active:scale-90 transition-all cursor-pointer border-none outline-none" title={tr("พิมพ์รายงาน (PDF)")}>
-                                    <i className="fa-solid fa-file-pdf text-sm"></i>
+                                    <i className="fa-solid fa-file-pdf text-sm"></i><span className="sm:hidden ml-1.5 text-[12px] font-bold">PDF</span>
                                 </button>
                             </div>
                         </div>
@@ -2538,30 +2540,30 @@
                             })}
                         </div>
                         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3 shrink-0 w-full xl:w-auto justify-start xl:justify-end">
-                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-col sm:flex-row items-center justify-center gap-3 min-w-[100px]">
+                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-row items-center justify-start sm:justify-center gap-3 min-w-0 sm:min-w-[100px]">
                                 <i className="fa-solid fa-users text-[#3b82f6] text-[20px]"></i>
-                                <div className="text-center leading-tight">
+                                <div className="text-left sm:text-center leading-tight min-w-0">
                                     <p className="text-[18px] font-black text-slate-800 leading-none">{stats.total}</p>
                                     <p className="text-[9px] font-black text-slate-400 mt-1">{tr("ทั้งหมด")} <span className="font-bold">{tr("总数")}</span></p>
                                 </div>
                             </div>
-                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-col sm:flex-row items-center justify-center gap-3 min-w-[100px]">
+                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-row items-center justify-start sm:justify-center gap-3 min-w-0 sm:min-w-[100px]">
                                 <i className="fa-solid fa-id-badge text-[#06b6d4] text-[20px]"></i>
-                                <div className="text-center leading-tight">
+                                <div className="text-left sm:text-center leading-tight min-w-0">
                                     <p className="text-[18px] font-black text-slate-800 leading-none">{stats.came}</p>
                                     <p className="text-[9px] font-black text-slate-400 mt-1">{tr("มาจริงรวมคนมาสาย")} <span className="font-bold">{tr("实到含迟到")}</span></p>
                                 </div>
                             </div>
-                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-col sm:flex-row items-center justify-center gap-3 min-w-[100px]">
+                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-row items-center justify-start sm:justify-center gap-3 min-w-0 sm:min-w-[100px]">
                                 <i className="fa-solid fa-user-check text-[#10b981] text-[20px]"></i>
-                                <div className="text-center leading-tight">
+                                <div className="text-left sm:text-center leading-tight min-w-0">
                                     <p className="text-[18px] font-black text-slate-800 leading-none">{stats.normal}</p>
                                     <p className="text-[9px] font-black text-slate-400 mt-1">{tr("มาปกติก่อนเริ่มงาน")} <span className="font-bold">{tr("正常准时")}</span></p>
                                 </div>
                             </div>
-                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-col sm:flex-row items-center justify-center gap-3 min-w-[100px]">
+                            <div className="suite-kpi bg-white border border-slate-200 px-5 py-2.5 rounded-[1.2rem] shadow-sm flex flex-row items-center justify-start sm:justify-center gap-3 min-w-0 sm:min-w-[100px]">
                                 <i className="fa-solid fa-arrow-trend-up text-[#10b981] text-[20px]"></i>
-                                <div className="text-center leading-tight">
+                                <div className="text-left sm:text-center leading-tight min-w-0">
                                     <p className="text-[18px] font-black text-slate-800 leading-none">{stats.rate}%</p>
                                     <p className="text-[9px] font-black text-slate-400 mt-1">{tr("มาทำงาน %")} <span className="font-bold">{tr("出勤率")}</span></p>
                                 </div>
