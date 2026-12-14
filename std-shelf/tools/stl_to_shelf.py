@@ -19,9 +19,13 @@ How parts are found
        roller : roller wheels (~40 x 40 x 25 mm), axles (~37 x 4 x 4 mm), and any channel that
                 holds the centres of 5 or more wheels (the track body)
        bin    : a plastic box (smallest side over 250 mm, largest up to 700 mm) and every part inside it
-       panel  : flat plates such as a table top or side plate (<= 25 mm thick, other sides >= 400 mm)
-       load   : something bulky sitting on the rack that is not a box, e.g. a stack of foam
-                (a non-bar piece whose smallest side is over 250 mm)
+       panel  : flat plates such as a table top, side plate or trolley deck (<= 25 mm thick, or
+                <= 60 mm and under 5% of its width; other sides >= 400 mm). Walls merged into one
+                mesh (a trolley's back and sides) are split into one plate each.
+       load   : goods sitting on the rack that are not a box, e.g. a stack of foam or cabinet
+                panels on a trolley (a non-bar piece whose smallest side is over 250 mm or whose
+                longest side is 600 mm or more), plus hairline marks drawn on them.
+                All load pieces move together when the viewer explodes the model.
        frame  : everything else (aluminium profiles, brackets)
   4. Pieces that belong together move together when the viewer explodes the model:
      a box with its parts, a roller track with its wheels and axles. Every other piece moves alone.
@@ -147,14 +151,83 @@ def split_frame(tri, min_len=8.0, max_cross=4.3, min_cross=1.5, tol=0.05):
     return pieces, n_bars
 
 
+def true_size(tri):
+    """Side lengths of the tightest measuring box (a diagonal wire is thin even if its
+    axis-aligned box is not)."""
+    return 2 * measure(tri)[2]
+
+
 def leftover_group(size):
-    """Group for a piece of a frame mesh that is not a straight bar."""
+    """Group for a piece of a frame mesh that is not a straight bar (size = true_size)."""
     s = np.sort(size)
-    if s[0] <= 2.5 and s[1] >= 40:
-        return "panel"                              # a plate fixed to the frame
-    if s[0] > 25:
-        return "load"                               # something bulky resting on it (a stack of foam)
-    return "frame"                                  # brackets, clips, hooks
+    if s[1] < 0.2:
+        return "frame"                              # hair-thin wire (e.g. a net), however long
+    if s[1] >= 40 and (s[0] <= 2.5 or (s[0] <= 6 and s[0] <= 0.05 * s[1])):
+        return "panel"                              # a plate or a thin deck fixed to the frame
+    if s[0] > 25 or s[2] >= 60:
+        return "load"                               # goods resting on it: a foam stack, cabinet panels
+    return "frame"                                  # brackets, clips, hooks, handles, casters
+
+
+def split_plates(tri, max_thick=6.0, min_side=40.0, tol=0.05):
+    """Split a mesh made of flat plates merged at their edges (e.g. the back and side walls of a
+    trolley) into one piece per plate. Returns (plates, rest) or None when it is not that:
+    it must give 2+ plates facing different ways that cover 90% of the triangles, so a stack of
+    parallel sheets (foam) stays whole."""
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    slabs = []
+    for a in range(3):
+        o = [d for d in range(3) if d != a]
+        face = np.where(np.abs(n[:, a]) > 0.999)[0]
+        planes = collections.defaultdict(list)
+        for i in face:
+            planes[round(float(tri[i, 0, a]) / tol) * tol].append(i)
+        coords = sorted(planes)
+        used = set()
+        for ia, c1 in enumerate(coords):           # pair each plane with the next one a plate's thickness away
+            if c1 in used:
+                continue
+            p1 = tri[planes[c1]].reshape(-1, 3)
+            paired = False
+            for c2 in coords[ia + 1:]:
+                if c2 - c1 > max_thick:
+                    break
+                if c2 in used:
+                    continue
+                p2 = tri[planes[c2]].reshape(-1, 3)
+                lo = np.maximum(p1.min(0), p2.min(0))[o]
+                hi = np.minimum(p1.max(0), p2.max(0))[o]
+                span = np.maximum(p1.max(0), p2.max(0))[o] - np.minimum(p1.min(0), p2.min(0))[o]
+                if np.all(hi - lo >= 0.8 * span) and np.all(span >= min_side):
+                    blo = np.minimum(p1.min(0), p2.min(0)); bhi = np.maximum(p1.max(0), p2.max(0))
+                    slabs.append((a, blo, bhi))
+                    used.update((c1, c2))
+                    paired = True
+                    break
+            if not paired and np.all(p1.max(0)[o] - p1.min(0)[o] >= min_side):
+                slabs.append((a, p1.min(0), p1.max(0)))    # a sheet with no thickness (one surface)
+                used.add(c1)
+    if len(slabs) < 2 or len({a for a, _, _ in slabs}) < 2:
+        return None
+    # sheets on all six sides of the bounding box make a closed box (a packing case): keep it whole
+    blo, bhi = tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0)
+    closed = all(any(a == ax and lo[ax] <= blo[ax] + 0.5 for a, lo, _ in slabs) and
+                 any(a == ax and hi[ax] >= bhi[ax] - 0.5 for a, _, hi in slabs) for ax in range(3))
+    if closed:
+        return None
+    tlo, thi = tri.min(1), tri.max(1)
+    owner = np.full(len(tri), -1)
+    best = np.full(len(tri), np.inf)
+    for b, (_, lo, hi) in enumerate(slabs):
+        hit = np.all(tlo >= lo - tol, 1) & np.all(thi <= hi + tol, 1)
+        vol = np.prod(np.maximum(hi - lo, 1e-6))
+        upd = hit & (vol < best)
+        owner[upd], best[upd] = b, vol
+    if (owner >= 0).mean() < 0.9:
+        return None
+    plates = [np.where(owner == b)[0] for b in range(len(slabs)) if (owner == b).any()]
+    return plates, np.where(owner == -1)[0]
 
 
 # ---------------------------------------------------------------- measuring box
@@ -261,14 +334,47 @@ def main(stl_path, out_dir):
 
     # 2. pieces (frame meshes are split into single bars; what is left is grouped by its shape)
     pieces = []                                     # (group, unit head comp, triangle indices)
+    def add_leftover(i, ix):                        # a non-bar piece of frame mesh i (ix = triangle indices)
+        size = np.subtract(*aabb(tri[ix])[::-1])
+        if np.sort(size)[0] > 25:                   # bulky: merged walls are split into plates
+            split = split_plates(tri[ix])
+            if split is not None:
+                plates, rest = split
+                for p in plates:
+                    pieces.append(("panel", ("piece", i, int(ix[p[0]])), ix[p]))
+                if len(rest):
+                    k2, lab2 = components(tri[ix[rest]])
+                    for j in range(k2):
+                        sub = ix[rest[lab2 == j]]
+                        pieces.append((leftover_group(true_size(tri[sub])), ("piece", i, int(sub[0])), sub))
+                return
+        pieces.append((leftover_group(true_size(tri[ix])), ("piece", i, int(ix[0])), ix))
+
     for i in range(k):
         if group[i] == "frame":
             subs, n_bars = split_frame(tri[comp_idx[i]])
             for n, sub in enumerate(subs):
-                g = "frame" if n < n_bars else leftover_group(np.subtract(*aabb(tri[comp_idx[i][sub]])[::-1]))
-                pieces.append((g, ("piece", i, int(sub[0])), comp_idx[i][sub]))
+                if n < n_bars:
+                    pieces.append(("frame", ("piece", i, int(sub[0])), comp_idx[i][sub]))
+                else:
+                    add_leftover(i, comp_idx[i][sub])
         else:
             pieces.append((group[i], ("comp", parent.get(i, i)), comp_idx[i]))
+
+    # goods on the rack: hairline bits drawn on them (straps, markings) belong to them, and all goods
+    # move as one block when exploding (a trolley can carry 1,000+ parts)
+    loads = [aabb(tri[ix]) for g, _, ix in pieces if g == "load"]
+    for n, (g, u, ix) in enumerate(pieces):
+        if g == "frame" and np.sort(true_size(tri[ix]))[1] < 0.2 \
+                and any(inside(*aabb(tri[ix]), lo, hi, 1.0) for lo, hi in loads):
+            pieces[n] = ("load", u, ix)
+    def unit_of(g, u, ix):
+        if g == "load":
+            return ("load",)
+        if g == "frame" and np.sort(true_size(tri[ix]))[1] < 0.2:
+            return ("wire",)                        # hair-thin wires (a net) move together
+        return u
+    pieces = [(g, unit_of(g, u, ix), ix) for g, u, ix in pieces]
 
     # 3. order: group, then explode unit, so each unit is contiguous
     unit_keys = {}
