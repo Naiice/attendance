@@ -40,46 +40,6 @@
     "updated": "2026-12-02"
   },
   {
-    "id": "sac-cabinet-front-top",
-    "name": "SAC - Cabinet Front + Top",
-    "type": "Trolley",
-    "desc_th": "รถเข็นสำหรับแผ่นหน้าและแผ่นบนตู้ SAC",
-    "desc_zh": "SAC机柜前板和顶板周转车",
-    "profile": "Aluminium 40×40",
-    "folder": "std-shelf/sac-cabinet-front-top/",
-    "updated": "2026-12-14"
-  },
-  {
-    "id": "sac-cabinet-side",
-    "name": "SAC - Cabinet Side",
-    "type": "Trolley",
-    "desc_th": "รถเข็นสำหรับแผ่นข้างตู้ SAC",
-    "desc_zh": "SAC机柜侧板周转车",
-    "profile": "Aluminium 40×40",
-    "folder": "std-shelf/sac-cabinet-side/",
-    "updated": "2026-12-14"
-  },
-  {
-    "id": "sac-electrics-box-trolley",
-    "name": "SAC - Electrics box Trolley",
-    "type": "Trolley",
-    "desc_th": "รถเข็นสำหรับกล่องไฟฟ้า (Electrics box) SAC",
-    "desc_zh": "SAC电控盒周转车",
-    "profile": "Aluminium 40×40",
-    "folder": "std-shelf/sac-electrics-box-trolley/",
-    "updated": "2026-12-14"
-  },
-  {
-    "id": "sac-packing-case-trolley",
-    "name": "SAC - Packing Case Trolley",
-    "type": "Trolley",
-    "desc_th": "รถเข็นสำหรับลังบรรจุ (Packing Case) SAC",
-    "desc_zh": "SAC包装箱周转车",
-    "profile": "Aluminium 40×40",
-    "folder": "std-shelf/sac-packing-case-trolley/",
-    "updated": "2026-12-14"
-  },
-  {
     "id": "foam-rvac",
     "name": "Foam RVAC",
     "type": "Roller Rack",
@@ -118,5 +78,45 @@
     "profile": "Aluminium 40×40",
     "folder": "std-shelf/shelf-floor/",
     "updated": "2026-12-15"
+  },
+  {
+    "id": "sac-cabinet-front-top",
+    "name": "SAC - Cabinet Front + Top",
+    "type": "Trolley",
+    "desc_th": "รถเข็นสำหรับแผ่นหน้าและแผ่นบนตู้ SAC",
+    "desc_zh": "SAC机柜前板和顶板周转车",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-cabinet-front-top/",
+    "updated": "2026-12-14"
+  },
+  {
+    "id": "sac-cabinet-side",
+    "name": "SAC - Cabinet Side",
+    "type": "Trolley",
+    "desc_th": "รถเข็นสำหรับแผ่นข้างตู้ SAC",
+    "desc_zh": "SAC机柜侧板周转车",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-cabinet-side/",
+    "updated": "2026-12-14"
+  },
+  {
+    "id": "sac-electrics-box-trolley",
+    "name": "SAC - Electrics box Trolley",
+    "type": "Trolley",
+    "desc_th": "รถเข็นสำหรับกล่องไฟฟ้า (Electrics box) SAC",
+    "desc_zh": "SAC电控盒周转车",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-electrics-box-trolley/",
+    "updated": "2026-12-14"
+  },
+  {
+    "id": "sac-packing-case-trolley",
+    "name": "SAC - Packing Case Trolley",
+    "type": "Trolley",
+    "desc_th": "รถเข็นสำหรับลังบรรจุ (Packing Case) SAC",
+    "desc_zh": "SAC包装箱周转车",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-packing-case-trolley/",
+    "updated": "2026-12-14"
   }
 ]
