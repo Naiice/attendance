@@ -13,11 +13,11 @@
     "id": "table-1-tray",
     "name": "Table 1 Tray",
     "type": "Work Table",
-    "desc_th": "โต๊ะโครงอลูมิเนียม พร้อมแผ่นท็อป สำหรับวางกล่องชิ้นส่วน 1 ใบ",
-    "desc_zh": "铝型材工作台，带台面，放置1个零件箱",
+    "desc_th": "โต๊ะโครงอลูมิเนียม 2 ชั้น พร้อมแผ่นท็อป สำหรับวางกล่องชิ้นส่วน 4 ใบ",
+    "desc_zh": "两层铝型材工作台，带台面，放置4个零件箱",
     "profile": "Aluminium 40×40",
     "folder": "std-shelf/table-1-tray/",
-    "updated": "2026-12-01"
+    "updated": "2026-12-15"
   },
   {
     "id": "foam-rack-wac",
@@ -78,5 +78,45 @@
     "profile": "Aluminium 40×40",
     "folder": "std-shelf/sac-packing-case-trolley/",
     "updated": "2026-12-14"
+  },
+  {
+    "id": "foam-rvac",
+    "name": "Foam RVAC",
+    "type": "Roller Rack",
+    "desc_th": "ชั้นวางลูกกลิ้ง 8 ราง สำหรับวางกองแผ่นโฟม RVAC 2 กอง",
+    "desc_zh": "8条滚轮条货架，用于放置两堆RVAC泡棉",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/foam-rvac/",
+    "updated": "2026-12-15"
+  },
+  {
+    "id": "rack-under-basket",
+    "name": "Rack under Basket",
+    "type": "Roller Rack",
+    "desc_th": "ชั้นวางลูกกลิ้งเตี้ย 5 ราง สำหรับวางกล่องชิ้นส่วน",
+    "desc_zh": "5条滚轮条矮货架，用于放置零件箱",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/rack-under-basket/",
+    "updated": "2026-12-15"
+  },
+  {
+    "id": "shelf-2fl",
+    "name": "Shelf 2Fl",
+    "type": "Shelf",
+    "desc_th": "ชั้นวาง 2 ชั้น สำหรับกล่องชิ้นส่วน 8 ใบ",
+    "desc_zh": "两层货架，放置8个零件箱",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/shelf-2fl/",
+    "updated": "2026-12-15"
+  },
+  {
+    "id": "shelf-floor",
+    "name": "Shelf floor",
+    "type": "Shelf",
+    "desc_th": "ชั้นวางเตี้ยระดับพื้น สำหรับกล่องชิ้นส่วน 4 ใบ",
+    "desc_zh": "落地矮货架，放置4个零件箱",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/shelf-floor/",
+    "updated": "2026-12-15"
   }
 ]
