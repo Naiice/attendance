@@ -254,7 +254,7 @@
     </section>
 
     <section id="sec-dims">
-      <p class="label">ขนาดโดยรวม / 外形尺寸 (mm)</p>
+      <p class="label">ขนาดโดยรวม / 外形尺寸 (cm)</p>
       <div class="dims">
         <div class="dim"><b id="dL">—</b><span>ยาว / 长</span></div>
         <div class="dim"><b id="dD">—</b><span>ลึก / 深</span></div>
@@ -302,7 +302,7 @@
     </section>
 
     <section id="sec-measure">
-      <p class="label">วัดระยะ / 测量距离 (mm)</p>
+      <p class="label">วัดระยะ / 测量距离 (cm)</p>
       <div class="measure-row">
         <button type="button" id="m-toggle" aria-pressed="false">วัดระยะ 2 จุด<br>两点测量</button>
         <button type="button" id="m-clear" disabled>ล้างทั้งหมด<br>全部清除</button>
@@ -338,7 +338,7 @@
       <canvas id="c" aria-label="โมเดล 3 มิติของชั้นวางมาตรฐาน หมุนได้"></canvas>
       <div class="dim-labels" id="dimLabels"></div>
       <div class="loading" id="loading"><div>กำลังโหลดโมเดล / 正在加载模型 <span id="pct">0%</span><div class="bar"><i id="barI"></i></div></div></div>
-      <div class="tag">หน่วย mm · 单位 mm</div>
+      <div class="tag">หน่วย cm · 单位 cm</div>
     </main>
   </div>
 </div>
@@ -349,8 +349,11 @@
 (async function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  // sizes are shown to 0.1 mm
-  const fmt = (v) => (Math.round(v * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  // sizes are worked out in mm and shown in whole cm (a part under 1 cm, e.g. a 4 mm axle, gets one decimal so it isn't 0)
+  const fmt = (mm) => {
+    const cm = mm / 10;
+    return cm > 0 && cm < 0.95 ? cm.toFixed(1) : Math.round(cm).toLocaleString('en-US');
+  };
   const stage = $('stage'), canvas = $('c');
   // same condition as the split-screen CSS
   const PHONE = matchMedia('(max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px)');
@@ -655,7 +658,7 @@
     [['ยาว / 长', p.d[0]], ['กว้าง / 宽', p.d[1]], ['หนา·สูง / 厚·高', p.d[2]]].forEach(([k, v]) => {
       const box = document.createElement('div');
       const b = document.createElement('b'); b.textContent = fmt(v);
-      const s = document.createElement('span'); s.textContent = k + ' (mm)';
+      const s = document.createElement('span'); s.textContent = k + ' (cm)';
       box.append(b, s); lwh.append(box);
     });
     const meta = document.createElement('div'); meta.className = 'meta';
@@ -743,7 +746,7 @@
       const px = Math.hypot((a1.x - a0.x) * w / 2, (a1.y - a0.y) * hgt / 2);
       label.hidden = mid.z > 1 || lenMm < 1 || (i > 0 && px < 14);
       if (!label.hidden) {
-        label.textContent = fmt(lenMm) + ' mm';
+        label.textContent = fmt(lenMm) + ' cm';
         label.style.transform = 'translate(' + ((mid.x + 1) / 2 * w) + 'px,' + ((1 - mid.y) / 2 * hgt) + 'px) translate(-50%, -50%)';
       }
     }
@@ -994,7 +997,7 @@
     li.append(document.createElement('span'), document.createElement('div'), del);
     li.children[0].className = 'no'; li.children[1].className = 'val';
     const v = axisParts(a.local, b.local);
-    const big = document.createElement('b'); big.textContent = (axis ? axis + ' ' : '') + fmt(v.total) + ' mm';
+    const big = document.createElement('b'); big.textContent = (axis ? axis + ' ' : '') + fmt(v.total) + ' cm';
     const sub = document.createElement('span');
     sub.textContent = 'ยาว/长 ' + fmt(v.L) + ' · ลึก/深 ' + fmt(v.D) + ' · สูง/高 ' + fmt(v.H);
     li.children[1].append(big, sub);
@@ -1045,7 +1048,7 @@
     measures.forEach((m) => {
       const a = worldOf(m.a), b = worldOf(m.b);
       if (m === mSel) dSel = path(a, b); else d += path(a, b);
-      setText(m.txt, m.label.dataset.no + ') ' + (m.axis ? m.axis + ' ' : '') + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
+      setText(m.txt, m.label.dataset.no + ') ' + (m.axis ? m.axis + ' ' : '') + fmt(axisParts(m.a.local, m.b.local).total) + ' cm');
       place(m.label, a.clone().add(b).multiplyScalar(0.5));
     });
     // the line being drawn
@@ -1060,7 +1063,7 @@
         const p = toScreen(hover.p), q = toScreen(tw);
         if (!p.behind && !q.behind) dGuide = 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'L' + q.x.toFixed(1) + ' ' + q.y.toFixed(1);
       }
-      setText(liveLabel, (lockAxis ? lockAxis + ' ' : '') + fmt(axisParts(pendingA.local, lockAxis ? tl : hover.local).total) + ' mm');
+      setText(liveLabel, (lockAxis ? lockAxis + ' ' : '') + fmt(axisParts(pendingA.local, lockAxis ? tl : hover.local).total) + ' cm');
       place(liveLabel, a.clone().add(tw).multiplyScalar(0.5));
     } else liveLabel.hidden = true;
     if (pGuide._d !== dGuide) { pGuide._d = dGuide; pGuide.setAttribute('d', dGuide); }
