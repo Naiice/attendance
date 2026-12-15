@@ -136,6 +136,17 @@
   .m-svg .line { stroke: var(--s-m); stroke-width: 2.5; }
   .m-svg .line.live { stroke-dasharray: 6 5; }
   .m-label.live { opacity: .9; }
+  /* a measurement can be picked (click its label, its line or its row) and then deleted */
+  .m-label:not(.live) { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .m-label .x { display: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; font-size: 13px; line-height: 1;
+    background: rgba(255,255,255,.25); color: #fff; cursor: pointer; }
+  .m-label.sel { background: var(--s-hl); box-shadow: 0 0 0 2px #fff, 0 2px 10px rgba(0,0,0,.3); z-index: 2; }
+  .m-label.sel .x { display: inline-grid; place-items: center; }
+  .m-list li { cursor: pointer; }
+  .m-list li.sel { border-color: var(--s-hl); box-shadow: inset 0 0 0 1px var(--s-hl); }
+  .m-list li.sel .no { background: var(--s-hl); }
+  .m-svg .line.sel { stroke: var(--s-hl); stroke-width: 3.5; }
+  .m-svg .halo.sel { stroke-width: 7; }
   .snap {
     position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none;
     border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.45); border-radius: 50%; background: #16a34a;
@@ -300,6 +311,7 @@
       <li>สกรอลล์ / ถ่าง 2 นิ้ว เพื่อซูม · 滚轮或双指缩放</li>
       <li>คลิกขวาลาก / ลาก 2 นิ้ว เพื่อเลื่อน · 右键或双指平移</li>
       <li>ดับเบิลคลิกพื้นว่าง เพื่อยกเลิกการเลือก · 双击空白处取消选择</li>
+      <li>คลิกที่ตัวเลขระยะเพื่อเลือก แล้วกด Delete เพื่อลบทีละอัน · 点击测量数值选中，按 Delete 逐个删除</li>
       <li>วัดระยะ: จุดเขียว = มุม, จุดม่วง = ขอบ, จุดน้ำเงิน = ผิว · Esc ยกเลิก · 测量：绿=端点 紫=边线 蓝=表面 · Esc 取消</li>
     </ul>
   </aside>
@@ -642,6 +654,9 @@
   canvas.addEventListener('pointerup', (e) => {
     if (!model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     if (measuring) { measureClick(e); return; }
+    const near = measureNear(e.clientX, e.clientY, e.pointerType === 'touch');
+    pickMeasure(near);
+    if (near) return;
     const r = canvas.getBoundingClientRect();
     const ghost = model.mats.bin.mesh.transparent;
     const targets = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost)).map((u) => u.mesh);
@@ -733,7 +748,9 @@
   const SVGNS = 'http://www.w3.org/2000/svg';
   const mSvg = document.createElementNS(SVGNS, 'svg'); mSvg.setAttribute('class', 'm-svg');
   const mkPath = (cls) => { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('class', cls); mSvg.appendChild(p); return p; };
-  const pHalo = mkPath('halo'), pLine = mkPath('line'), pLiveHalo = mkPath('halo'), pLive = mkPath('line live');
+  const pHalo = mkPath('halo'), pLine = mkPath('line'), pSelHalo = mkPath('halo sel'), pSel = mkPath('line sel'),
+        pLiveHalo = mkPath('halo'), pLive = mkPath('line live');
+  let mSel = null;                     // the measurement picked for deleting
   overlay.appendChild(mSvg);
   const snapEl = document.createElement('div'); snapEl.className = 'snap'; snapEl.hidden = true;
   snapEl.appendChild(document.createElement('i'));
@@ -803,7 +820,9 @@
   }
 
   function setHint() {
-    $('m-hint').innerHTML = !measuring
+    $('m-hint').innerHTML = mSel
+      ? 'กดปุ่ม Delete หรือ × เพื่อลบระยะที่เลือก<br>按 Delete 键或 × 删除所选测量'
+      : !measuring
       ? 'กดปุ่มแล้วคลิกจุดที่ 1 และจุดที่ 2 บนโมเดล จะดูดติดมุมและขอบชิ้นงาน<br>按下按钮后在模型上点击两点，自动吸附端点和边线'
       : pendingA ? 'คลิกจุดที่ 2 · Esc ยกเลิก<br>点击第二点 · Esc 取消'
                  : 'คลิกจุดที่ 1 บนโมเดล<br>点击第一点';
@@ -819,12 +838,47 @@
   $('m-toggle').addEventListener('click', () => setMeasuring(!measuring));
   $('m-clear').addEventListener('click', clearMeasures);
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !measuring) return;
-    if (pendingA) { pendingA = null; setHint(); } else setMeasuring(false);
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && mSel && !typing) {
+      e.preventDefault();
+      removeMeasure(mSel);
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    if (mSel) pickMeasure(null);
+    else if (!measuring) return;
+    else if (pendingA) { pendingA = null; setHint(); } else setMeasuring(false);
   });
+
+  function pickMeasure(m) {
+    if (mSel === m) return;
+    if (mSel) { mSel.label.classList.remove('sel'); mSel.li.classList.remove('sel'); }
+    mSel = m;
+    if (m) {
+      m.label.classList.add('sel'); m.li.classList.add('sel');
+      m.li.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    }
+    setHint();
+  }
+  // the measurement whose line passes near a screen point (px), or null
+  function measureNear(cx, cy, touch) {
+    const r = canvas.getBoundingClientRect();
+    const x = cx - r.left, y = cy - r.top, tol = touch ? 14 : 8;
+    let best = null, bestD = tol;
+    for (const m of measures) {
+      const p = toScreen(worldOf(m.a)), q = toScreen(worldOf(m.b));
+      if (p.behind || q.behind) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, L2 = dx * dx + dy * dy || 1;
+      const k = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / L2));
+      const d = Math.hypot(p.x + k * dx - x, p.y + k * dy - y);
+      if (d < bestD) { bestD = d; best = m; }
+    }
+    return best;
+  }
 
   function measureClick(e) {
     const s = snapAt(e.clientX, e.clientY, e.pointerType === 'touch' || e.pointerType === 'pen');
+    pickMeasure(null);
     if (!s) return;
     const pt = { unit: s.unit, local: s.local };
     if (!pendingA) { pendingA = pt; setHint(); return; }
@@ -834,10 +888,20 @@
   }
   function addMeasure(a, b) {
     const label = document.createElement('div'); label.className = 'dim-label m-label';
+    const txt = document.createElement('span');
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'ลบ / 删除');
+    label.append(txt, x);
     overlay.appendChild(label);
     const li = document.createElement('li');
-    const m = { a, b, label, li };
+    const m = { a, b, label, txt, li };
     measures.push(m);
+    label.addEventListener('pointerdown', (e) => e.stopPropagation());
+    label.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === x) removeMeasure(m); else pickMeasure(mSel === m ? null : m);
+    });
+    li.addEventListener('click', (e) => { if (!e.target.closest('.del')) pickMeasure(mSel === m ? null : m); });
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'del'; del.textContent = '×';
     del.setAttribute('aria-label', 'ลบ / 删除');
@@ -853,11 +917,13 @@
     renumber();
   }
   function removeMeasure(m) {
+    if (mSel === m) pickMeasure(null);
     measures.splice(measures.indexOf(m), 1);
     m.label.remove(); m.li.remove();
     renumber();
   }
   function clearMeasures() {
+    pickMeasure(null);
     measures.splice(0).forEach((m) => { m.label.remove(); m.li.remove(); });
     pendingA = null; hover = null; setHint();
     renumber();
@@ -890,11 +956,11 @@
         'M' + f(p.x - nx) + ' ' + f(p.y - ny) + 'L' + f(p.x + nx) + ' ' + f(p.y + ny) +
         'M' + f(q.x - nx) + ' ' + f(q.y - ny) + 'L' + f(q.x + nx) + ' ' + f(q.y + ny);
     };
-    let d = '', dLive = '';
+    let d = '', dSel = '', dLive = '';
     measures.forEach((m) => {
       const a = worldOf(m.a), b = worldOf(m.b);
-      d += path(a, b);
-      setText(m.label, m.label.dataset.no + ') ' + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
+      if (m === mSel) dSel = path(a, b); else d += path(a, b);
+      setText(m.txt, m.label.dataset.no + ') ' + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
       place(m.label, a.clone().add(b).multiplyScalar(0.5));
     });
     // the line being drawn
@@ -915,6 +981,7 @@
     } else snapEl.hidden = true;
 
     if (pLine._d !== d) { pLine._d = d; pHalo.setAttribute('d', d); pLine.setAttribute('d', d); }
+    if (pSel._d !== dSel) { pSel._d = dSel; pSelHalo.setAttribute('d', dSel); pSel.setAttribute('d', dSel); }
     if (pLive._d !== dLive) { pLive._d = dLive; pLiveHalo.setAttribute('d', dLive); pLive.setAttribute('d', dLive); }
   }
 
