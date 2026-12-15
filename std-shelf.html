@@ -121,6 +121,10 @@
   .measure-row { display: flex; gap: 8px; }
   .measure-row button { flex: 1; padding: 8px 6px; }
   #m-clear[disabled] { opacity: .45; pointer-events: none; }
+  .axis-row { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 6px; align-items: center; margin-top: 8px; }
+  .axis-row .axis-lbl { font-size: 11px; line-height: 1.25; color: var(--s-ink-3); padding-right: 2px; }
+  .axis-row button { padding: 6px 2px; font-size: 12px; line-height: 1.25; }
+  .m-svg .guide { stroke: var(--s-m); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .8; }
   .m-hint { margin: 8px 0 0; font-size: 12px; color: var(--s-ink-3); }
   .m-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
   .m-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--s-line); border-radius: 10px; padding: 6px 6px 6px 8px; }
@@ -152,6 +156,7 @@
     border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.45); border-radius: 50%; background: #16a34a;
   }
   .snap.edge { background: #c026d3; border-radius: 2px; transform-origin: center; }
+  .snap.mid { background: #06b6d4; }
   .snap.face { background: #2563eb; width: 10px; height: 10px; margin: -5px 0 0 -5px; }
   .snap i { position: absolute; left: 14px; top: 12px; font-style: normal; font-size: 11px; white-space: nowrap; color: #fff;
     background: rgba(20,28,40,.82); padding: 1px 6px; border-radius: 5px; }
@@ -302,6 +307,13 @@
         <button type="button" id="m-toggle" aria-pressed="false">วัดระยะ 2 จุด<br>两点测量</button>
         <button type="button" id="m-clear" disabled>ล้างทั้งหมด<br>全部清除</button>
       </div>
+      <div class="axis-row" role="group" aria-label="ล็อกแนววัด / 锁定方向">
+        <span class="axis-lbl">ล็อกแนว<br>锁定方向</span>
+        <button type="button" data-axis="" aria-pressed="true">อิสระ<br>自由</button>
+        <button type="button" data-axis="L" aria-pressed="false">ยาว L<br>长</button>
+        <button type="button" data-axis="D" aria-pressed="false">ลึก D<br>深</button>
+        <button type="button" data-axis="H" aria-pressed="false">สูง H<br>高</button>
+      </div>
       <p class="m-hint" id="m-hint" aria-live="polite">กดปุ่มแล้วคลิกจุดที่ 1 และจุดที่ 2 บนโมเดล จะดูดติดมุมและขอบชิ้นงาน<br>按下按钮后在模型上点击两点，自动吸附端点和边线</p>
       <ol class="m-list" id="m-list"></ol>
     </section>
@@ -311,6 +323,7 @@
       <li>สกรอลล์ / ถ่าง 2 นิ้ว เพื่อซูม · 滚轮或双指缩放</li>
       <li>คลิกขวาลาก / ลาก 2 นิ้ว เพื่อเลื่อน · 右键或双指平移</li>
       <li>ดับเบิลคลิกพื้นว่าง เพื่อยกเลิกการเลือก · 双击空白处取消选择</li>
+      <li>ล็อกแนววัด: กดปุ่ม L / D / H บนคีย์บอร์ด (กดซ้ำเพื่อปลด) · 锁定方向：按键盘 L / D / H（再按解除）</li>
       <li>คลิกที่ตัวเลขระยะเพื่อเลือก แล้วกด Delete เพื่อลบทีละอัน · 点击测量数值选中，按 Delete 逐个删除</li>
       <li>วัดระยะ: จุดเขียว = มุม, จุดม่วง = ขอบ, จุดน้ำเงิน = ผิว · Esc ยกเลิก · 测量：绿=端点 紫=边线 蓝=表面 · Esc 取消</li>
     </ul>
@@ -742,14 +755,14 @@
   let measuring = false;
   const measures = [];                 // { a, b, label, li }  a/b = { unit, local }
   let pendingA = null, hover = null, hoverReq = null;
-  const SNAP_TXT = { vertex: 'มุม / 端点', edge: 'ขอบ / 边线', face: 'ผิว / 表面' };
+  const SNAP_TXT = { vertex: 'มุม / 端点', mid: 'กึ่งกลาง / 中点', edge: 'ขอบ / 边线', face: 'ผิว / 表面' };
   const overlay = $('dimLabels');
   // measure lines are drawn as SVG on top of the 3D view: thick, with a white outline, so they show on any colour
   const SVGNS = 'http://www.w3.org/2000/svg';
   const mSvg = document.createElementNS(SVGNS, 'svg'); mSvg.setAttribute('class', 'm-svg');
   const mkPath = (cls) => { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('class', cls); mSvg.appendChild(p); return p; };
   const pHalo = mkPath('halo'), pLine = mkPath('line'), pSelHalo = mkPath('halo sel'), pSel = mkPath('line sel'),
-        pLiveHalo = mkPath('halo'), pLive = mkPath('line live');
+        pLiveHalo = mkPath('halo'), pLive = mkPath('line live'), pGuide = mkPath('guide');
   let mSel = null;                     // the measurement picked for deleting
   overlay.appendChild(mSvg);
   const snapEl = document.createElement('div'); snapEl.className = 'snap'; snapEl.hidden = true;
@@ -778,46 +791,109 @@
     return { total: d.length(), L: Math.abs(d.z), D: Math.abs(d.x), H: Math.abs(d.y) };
   }
 
-  // Find the point under the cursor: a corner if one is near, else an edge, else the surface.
+  // Snapping uses each part's clean outer box (the same box as its size), not the raw mesh:
+  // the mesh of a 40x40 profile has T-slots and rounded corners that would throw the value off.
+  const BOX_CORNERS = [];
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) BOX_CORNERS.push([x, y, z]);
+  const BOX_EDGES = [];                        // corner pairs that differ on one axis
+  BOX_CORNERS.forEach((a, i) => BOX_CORNERS.forEach((b, j) => {
+    if (j > i && a.filter((v, k) => v !== b[k]).length === 1) BOX_EDGES.push([a, b]);
+  }));
+  function boxOf(i) {                          // world-space box of part i (moves with explode)
+    const o = model.parts[i].o, unit = model.units[model.partUnit[i]];
+    return {
+      unit, c: new THREE.Vector3(o[0], o[1], o[2]).add(unit.mesh.position),
+      ax: [0, 1, 2].map((k) => new THREE.Vector3(o[3 + k * 3], o[4 + k * 3], o[5 + k * 3])),
+      h: [o[12], o[13], o[14]],
+    };
+  }
+  const boxPoint = (b, s) => b.c.clone().addScaledVector(b.ax[0], s[0] * b.h[0])
+    .addScaledVector(b.ax[1], s[1] * b.h[1]).addScaledVector(b.ax[2], s[2] * b.h[2]);
+  function rayBox(r, b) {                      // where ray r enters box b, or null
+    const o = r.origin.clone().sub(b.c);
+    const lo = new THREE.Vector3(...b.ax.map((a) => o.dot(a)));
+    const ld = new THREE.Vector3(...b.ax.map((a) => r.direction.dot(a)));
+    const hit = new THREE.Ray(lo, ld).intersectBox(new THREE.Box3(
+      new THREE.Vector3(-b.h[0], -b.h[1], -b.h[2]), new THREE.Vector3(b.h[0], b.h[1], b.h[2])), new THREE.Vector3());
+    return hit && b.c.clone().addScaledVector(b.ax[0], hit.x).addScaledVector(b.ax[1], hit.y).addScaledVector(b.ax[2], hit.z);
+  }
+  const occRay = new THREE.Raycaster();
+
+  // Find the point under the cursor: a box corner if one is near, else an edge midpoint,
+  // else a point on a box edge, else the box face under the cursor.
   function snapAt(cx, cy, touch) {
     const r = canvas.getBoundingClientRect();
     const mx = cx - r.left, my = cy - r.top;
-    ray.setFromCamera(new THREE.Vector2(mx / r.width * 2 - 1, -(my / r.height) * 2 + 1), camera);
     const ghost = model.mats.bin.mesh.transparent;
-    const units = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost));
-    const hit = ray.intersectObjects(units.map((u) => u.mesh), false)[0];
-    const tol = touch ? 22 : 12;                                        // px
-    const depth = hit ? hit.distance : camera.position.distanceTo(controls.target);
-    const perPx = 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / r.height;
-    ray.params.Line.threshold = perPx * tol;
-    const near = hit ? hit.distance + perPx * 4 + 0.05 : Infinity;     // edges hidden behind the surface don't count
-    const lines = ray.intersectObjects(units.map((u) => u.edges), false).filter((h) => h.distance <= near);
+    const meshes = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost)).map((u) => u.mesh);
+    const tol = touch ? 28 : 14;                                        // px
+    const ndc = (x, y) => new THREE.Vector2(x / r.width * 2 - 1, -(y / r.height) * 2 + 1);
+    // parts under and around the cursor (thin profiles are only a few px wide)
+    const found = new Map();
+    let centre = null;
+    const offs = [[0, 0]];
+    for (const d of [tol * 0.5, tol]) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) offs.push([ox * d, oy * d]);
+    for (const [ox, oy] of offs) {
+      ray.setFromCamera(ndc(mx + ox, my + oy), camera);
+      const h = ray.intersectObjects(meshes, false)[0];
+      if (!h) continue;
+      const i = partAt(h.object.userData.unit.triStart + h.faceIndex);
+      if (!found.has(i)) found.set(i, boxOf(i));
+      if (!ox && !oy) centre = i;
+    }
+    if (!found.size) return null;
+    ray.setFromCamera(ndc(mx, my), camera);                             // the cursor ray again
+
     const scr = (v) => { const s = toScreen(v); return Math.hypot(s.x - mx, s.y - my); };
+    // a point counts only if nothing solid is in front of it (e.g. the back corner of a bar)
+    const visible = (v) => {
+      const dir = v.clone().sub(camera.position), dist = dir.length();
+      occRay.set(camera.position, dir.normalize());
+      occRay.far = dist;
+      const h = occRay.intersectObjects(meshes, false)[0];
+      return !h || h.distance > dist - Math.max(0.5, dist * 0.004);
+    };
     let best = null;
-    for (const h of lines) {
-      const pa = h.object.geometry.attributes.position;
-      for (const k of [h.index, h.index + 1]) {
-        const v = new THREE.Vector3().fromBufferAttribute(pa, k).applyMatrix4(h.object.matrixWorld);
-        const d = scr(v), z = v.distanceTo(camera.position);
-        if (d > tol) continue;
-        // corners within a few px look like the same spot (e.g. front and back of a bar in a flat view):
-        // take the one nearest the camera, otherwise the one nearest the cursor
-        const better = !best || (Math.abs(d - best.d) < 4 ? z < best.z - 1e-3 : d < best.d);
-        if (better) best = { kind: 'vertex', p: v, d, z, unit: h.object.userData.unit };
+    const consider = (kind, v, b, lim) => {
+      const d = scr(v);
+      if (d > lim) return;
+      const z = v.distanceTo(camera.position);
+      // points within a few px look like the same spot: take the one nearest the camera
+      const better = !best || (Math.abs(d - best.d) < 4 ? z < best.z - 1e-3 : d < best.d);
+      if (better && visible(v)) best = { kind, p: v, d, z, unit: b.unit };
+    };
+    for (const b of found.values()) for (const s of BOX_CORNERS) consider('vertex', boxPoint(b, s), b, tol);
+    if (!best) {
+      for (const b of found.values()) for (const [s0, s1] of BOX_EDGES) {
+        consider('mid', boxPoint(b, s0).add(boxPoint(b, s1)).multiplyScalar(0.5), b, tol * 0.8);
       }
     }
     if (!best) {
-      for (const h of lines) {
-        const d = scr(h.point), z = h.distance;
-        if (d > tol) continue;
-        const better = !best || (Math.abs(d - best.d) < 3 ? z < best.z - 1e-3 : d < best.d);
-        if (better) best = { kind: 'edge', p: h.point.clone(), d, z, unit: h.object.userData.unit };
+      for (const b of found.values()) for (const [s0, s1] of BOX_EDGES) {
+        const p = new THREE.Vector3();
+        ray.ray.distanceSqToSegment(boxPoint(b, s0), boxPoint(b, s1), null, p);
+        consider('edge', p, b, tol * 0.6);
       }
     }
-    if (!best && hit) best = { kind: 'face', p: hit.point.clone(), unit: hit.object.userData.unit };
+    if (!best && centre != null) {
+      const b = found.get(centre), p = rayBox(ray.ray, b);
+      if (p) best = { kind: 'face', p, unit: b.unit };
+    }
     if (!best) return null;
     return { kind: best.kind, p: best.p, unit: best.unit, local: best.p.clone().sub(best.unit.mesh.position) };
   }
+
+  // axis lock: L = length (z), D = depth (x), H = height (y)
+  let lockAxis = '';
+  const AXIS_VEC = { L: new THREE.Vector3(0, 0, 1), D: new THREE.Vector3(1, 0, 0), H: new THREE.Vector3(0, 1, 0) };
+  const axisBtns = document.querySelectorAll('[data-axis]');
+  function setLock(a) {
+    lockAxis = a;
+    axisBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.axis === a)));
+  }
+  axisBtns.forEach((b) => b.addEventListener('click', () => setLock(b.dataset.axis)));
+  // point 2 slid onto the locked line through point 1
+  const onAxis = (aw, p) => aw.clone().addScaledVector(AXIS_VEC[lockAxis], p.clone().sub(aw).dot(AXIS_VEC[lockAxis]));
 
   function setHint() {
     $('m-hint').innerHTML = mSel
@@ -842,6 +918,11 @@
     if ((e.key === 'Delete' || e.key === 'Backspace') && mSel && !typing) {
       e.preventDefault();
       removeMeasure(mSel);
+      return;
+    }
+    const k = e.key.toUpperCase();
+    if ((k === 'L' || k === 'D' || k === 'H') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setLock(lockAxis === k ? '' : k);
       return;
     }
     if (e.key !== 'Escape') return;
@@ -880,13 +961,17 @@
     const s = snapAt(e.clientX, e.clientY, e.pointerType === 'touch' || e.pointerType === 'pen');
     pickMeasure(null);
     if (!s) return;
-    const pt = { unit: s.unit, local: s.local };
+    let pt = { unit: s.unit, local: s.local };
     if (!pendingA) { pendingA = pt; setHint(); return; }
-    if (pendingA.local.distanceTo(s.local) < 1e-4) return;             // same point twice
-    addMeasure(pendingA, pt);
+    if (lockAxis) {                            // point 2 goes on the locked line, and moves with point 1's part
+      const u = pendingA.unit;
+      pt = { unit: u, local: onAxis(worldOf(pendingA), s.p).sub(u.mesh.position) };
+    }
+    if (pendingA.local.distanceTo(pt.local) < 1e-4) return;            // same point twice
+    addMeasure(pendingA, pt, lockAxis);
     pendingA = null; setHint();
   }
-  function addMeasure(a, b) {
+  function addMeasure(a, b, axis) {
     const label = document.createElement('div'); label.className = 'dim-label m-label';
     const txt = document.createElement('span');
     const x = document.createElement('button');
@@ -894,7 +979,7 @@
     label.append(txt, x);
     overlay.appendChild(label);
     const li = document.createElement('li');
-    const m = { a, b, label, txt, li };
+    const m = { a, b, label, txt, li, axis };
     measures.push(m);
     label.addEventListener('pointerdown', (e) => e.stopPropagation());
     label.addEventListener('click', (e) => {
@@ -909,7 +994,7 @@
     li.append(document.createElement('span'), document.createElement('div'), del);
     li.children[0].className = 'no'; li.children[1].className = 'val';
     const v = axisParts(a.local, b.local);
-    const big = document.createElement('b'); big.textContent = fmt(v.total) + ' mm';
+    const big = document.createElement('b'); big.textContent = (axis ? axis + ' ' : '') + fmt(v.total) + ' mm';
     const sub = document.createElement('span');
     sub.textContent = 'ยาว/长 ' + fmt(v.L) + ' · ลึก/深 ' + fmt(v.D) + ' · สูง/高 ' + fmt(v.H);
     li.children[1].append(big, sub);
@@ -960,17 +1045,25 @@
     measures.forEach((m) => {
       const a = worldOf(m.a), b = worldOf(m.b);
       if (m === mSel) dSel = path(a, b); else d += path(a, b);
-      setText(m.txt, m.label.dataset.no + ') ' + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
+      setText(m.txt, m.label.dataset.no + ') ' + (m.axis ? m.axis + ' ' : '') + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
       place(m.label, a.clone().add(b).multiplyScalar(0.5));
     });
     // the line being drawn
     const a = pendingA && worldOf(pendingA);
     if (a) { place(dotA, a); } else dotA.hidden = true;
+    let dGuide = '';
     if (a && hover && measuring) {
-      dLive = path(a, hover.p);
-      setText(liveLabel, fmt(axisParts(pendingA.local, hover.local).total) + ' mm');
-      place(liveLabel, a.clone().add(hover.p).multiplyScalar(0.5));
+      const tw = lockAxis ? onAxis(a, hover.p) : hover.p;
+      const tl = tw.clone().sub(pendingA.unit.mesh.position);
+      dLive = path(a, tw);
+      if (lockAxis) {                          // dotted line from the snapped point to where point 2 will go
+        const p = toScreen(hover.p), q = toScreen(tw);
+        if (!p.behind && !q.behind) dGuide = 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'L' + q.x.toFixed(1) + ' ' + q.y.toFixed(1);
+      }
+      setText(liveLabel, (lockAxis ? lockAxis + ' ' : '') + fmt(axisParts(pendingA.local, lockAxis ? tl : hover.local).total) + ' mm');
+      place(liveLabel, a.clone().add(tw).multiplyScalar(0.5));
     } else liveLabel.hidden = true;
+    if (pGuide._d !== dGuide) { pGuide._d = dGuide; pGuide.setAttribute('d', dGuide); }
     if (hover && measuring) {
       if (snapEl.dataset.kind !== hover.kind) {
         snapEl.dataset.kind = hover.kind;
