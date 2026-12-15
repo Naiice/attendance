@@ -292,6 +292,10 @@ def render_thumb(world, groups_per_tri, path, px=(320, 240)):
 # ---------------------------------------------------------------- main
 def main(stl_path, out_dir):
     tri = stlmesh.Mesh.from_file(stl_path).vectors.astype(np.float64)  # (n, 3, 3), cm, Z up
+    # Export in cm is expected. A shelf over 10 m means the STL was exported in mm: convert it.
+    if np.ptp(tri.reshape(-1, 3), axis=0).max() > 1000:
+        tri = tri / 10.0
+        print("STL looks like it is in mm (over 10 m in cm) - converted to cm")
     k, tri_comp = components(tri)
     comp_idx = [np.where(tri_comp == i)[0] for i in range(k)]
     box = [aabb(tri[ix]) for ix in comp_idx]
