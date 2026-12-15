@@ -24,7 +24,8 @@
     --font: "Sarabun", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   }
-  html[data-theme="dark"] { --s-accent: #9d92ff; --s-hl: #ff8a4c; --s-scene: #0d131d; }
+  html[data-theme="dark"] { --s-accent: #9d92ff; --s-hl: #ff8a4c; --s-scene: #0d131d; --s-m: #2fb4ff; }
+  :root { --s-m: #0a84d6; }   /* measure tool colour */
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
@@ -116,6 +117,37 @@
     padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-variant-numeric: tabular-nums;
   }
 
+  /* measure tool */
+  .measure-row { display: flex; gap: 8px; }
+  .measure-row button { flex: 1; padding: 8px 6px; }
+  #m-clear[disabled] { opacity: .45; pointer-events: none; }
+  .m-hint { margin: 8px 0 0; font-size: 12px; color: var(--s-ink-3); }
+  .m-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .m-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--s-line); border-radius: 10px; padding: 6px 6px 6px 8px; }
+  .m-list .no { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--s-m); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .m-list .val { flex: 1; min-width: 0; }
+  .m-list .val b { display: block; font-family: var(--mono); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .m-list .val span { display: block; font-family: var(--mono); font-size: 11.5px; color: var(--s-ink-3); font-variant-numeric: tabular-nums; }
+  .m-list .del { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; font-size: 16px; line-height: 1; }
+  .m-label { background: var(--s-m); }
+  .m-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .m-svg path { fill: none; stroke-linecap: round; }
+  .m-svg .halo { stroke: #fff; stroke-width: 5.5; stroke-opacity: .9; }
+  .m-svg .line { stroke: var(--s-m); stroke-width: 2.5; }
+  .m-svg .line.live { stroke-dasharray: 6 5; }
+  .m-label.live { opacity: .9; }
+  .snap {
+    position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none;
+    border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.45); border-radius: 50%; background: #16a34a;
+  }
+  .snap.edge { background: #c026d3; border-radius: 2px; transform-origin: center; }
+  .snap.face { background: #2563eb; width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+  .snap i { position: absolute; left: 14px; top: 12px; font-style: normal; font-size: 11px; white-space: nowrap; color: #fff;
+    background: rgba(20,28,40,.82); padding: 1px 6px; border-radius: 5px; }
+  .m-dot { position: absolute; left: 0; top: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: var(--s-m); border: 1.5px solid #fff; pointer-events: none; }
+  .stage.measuring canvas { cursor: crosshair; }
+
   .stage { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--s-scene);
     border: 1px solid var(--s-edge); box-shadow: 0 8px 28px rgba(30,41,59,.09); }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -160,6 +192,7 @@
     }
     .panel .brand { display: none; }       /* the model name is already on the menu bar */
     #sec-pick { order: 1; }                /* what you tapped comes first */
+    #sec-measure { order: 1; }
     #sec-explode { order: 2; }
     #sec-views { order: 3; }
     #sec-parts { order: 4; }
@@ -252,11 +285,22 @@
       <div class="pick" id="pick" aria-live="polite"></div>
     </section>
 
+    <section id="sec-measure">
+      <p class="label">วัดระยะ / 测量距离 (mm)</p>
+      <div class="measure-row">
+        <button type="button" id="m-toggle" aria-pressed="false">วัดระยะ 2 จุด<br>两点测量</button>
+        <button type="button" id="m-clear" disabled>ล้างทั้งหมด<br>全部清除</button>
+      </div>
+      <p class="m-hint" id="m-hint" aria-live="polite">กดปุ่มแล้วคลิกจุดที่ 1 และจุดที่ 2 บนโมเดล จะดูดติดมุมและขอบชิ้นงาน<br>按下按钮后在模型上点击两点，自动吸附端点和边线</p>
+      <ol class="m-list" id="m-list"></ol>
+    </section>
+
     <ul class="help" id="sec-help">
       <li>ลากเพื่อหมุน · 拖动旋转</li>
       <li>สกรอลล์ / ถ่าง 2 นิ้ว เพื่อซูม · 滚轮或双指缩放</li>
       <li>คลิกขวาลาก / ลาก 2 นิ้ว เพื่อเลื่อน · 右键或双指平移</li>
       <li>ดับเบิลคลิกพื้นว่าง เพื่อยกเลิกการเลือก · 双击空白处取消选择</li>
+      <li>วัดระยะ: จุดเขียว = มุม, จุดม่วง = ขอบ, จุดน้ำเงิน = ผิว · Esc ยกเลิก · 测量：绿=端点 紫=边线 蓝=表面 · Esc 取消</li>
     </ul>
   </aside>
 
@@ -280,7 +324,8 @@
 (async function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const fmt = (v) => Math.round(v).toLocaleString('en-US');
+  // sizes are shown to 0.1 mm
+  const fmt = (v) => (Math.round(v * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const stage = $('stage'), canvas = $('c');
   // same condition as the split-screen CSS
   const PHONE = matchMedia('(max-width: 768px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px)');
@@ -404,6 +449,7 @@
 
   function unloadModel() {
     select(null);
+    clearMeasures();
     if (!model) return;
     model.units.forEach((u) => {
       scene.remove(u.mesh, u.edges);
@@ -464,7 +510,7 @@
       const dir = box.getCenter(new THREE.Vector3()).sub(center);
       dir.y = Math.max(dir.y, -box.min.y / EXPLODE_SCALE);   // never push a piece below the floor
       const unit = { c, first: i, triStart, mesh, edges, dir };
-      mesh.userData.unit = unit;
+      mesh.userData.unit = unit; edges.userData.unit = unit;
       scene.add(mesh, edges);
       units.push(unit);
       i = j;
@@ -595,6 +641,7 @@
   canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', (e) => {
     if (!model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    if (measuring) { measureClick(e); return; }
     const r = canvas.getBoundingClientRect();
     const ghost = model.mats.bin.mesh.transparent;
     const targets = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost)).map((u) => u.mesh);
@@ -609,7 +656,7 @@
       if (hit) { select(partAt(hit.object.userData.unit.triStart + hit.faceIndex)); return; }
     }
   });
-  canvas.addEventListener('dblclick', () => select(null));
+  canvas.addEventListener('dblclick', () => { if (!measuring) select(null); });
 
   /* ---------- selection box + dimension lines ---------- */
   const hlColor = () => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--s-hl').trim() || '#e8590c');
@@ -675,6 +722,202 @@
     selGeom.attributes.position.needsUpdate = true;
   }
 
+  /* ---------- measure tool: click 2 points, snaps to corners / edges / faces ---------- */
+  // Scene units are cm. Axes: x = depth, y = height, z = length.
+  let measuring = false;
+  const measures = [];                 // { a, b, label, li }  a/b = { unit, local }
+  let pendingA = null, hover = null, hoverReq = null;
+  const SNAP_TXT = { vertex: 'มุม / 端点', edge: 'ขอบ / 边线', face: 'ผิว / 表面' };
+  const overlay = $('dimLabels');
+  // measure lines are drawn as SVG on top of the 3D view: thick, with a white outline, so they show on any colour
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const mSvg = document.createElementNS(SVGNS, 'svg'); mSvg.setAttribute('class', 'm-svg');
+  const mkPath = (cls) => { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('class', cls); mSvg.appendChild(p); return p; };
+  const pHalo = mkPath('halo'), pLine = mkPath('line'), pLiveHalo = mkPath('halo'), pLive = mkPath('line live');
+  overlay.appendChild(mSvg);
+  const snapEl = document.createElement('div'); snapEl.className = 'snap'; snapEl.hidden = true;
+  snapEl.appendChild(document.createElement('i'));
+  overlay.appendChild(snapEl);
+  const liveLabel = document.createElement('div'); liveLabel.className = 'dim-label m-label live'; liveLabel.hidden = true;
+  overlay.appendChild(liveLabel);
+  const dotA = document.createElement('div'); dotA.className = 'm-dot'; dotA.hidden = true;
+  overlay.appendChild(dotA);
+
+  const setText = (el, s) => { if (el._txt !== s) { el._txt = s; el.textContent = s; } };   // only touch the DOM on change
+  // pt.local = the point with the part in its assembled place. Distances always use these, so the numbers
+  // stay the real assembled sizes; the drawn line (worldOf) follows the parts when exploded.
+  const worldOf = (pt) => pt.local.clone().add(pt.unit.mesh.position);
+  function toScreen(v) {
+    const p = v.clone().project(camera);
+    return { x: (p.x + 1) / 2 * stage.clientWidth, y: (1 - p.y) / 2 * stage.clientHeight, behind: p.z > 1 };
+  }
+  function place(el, v) {
+    const s = toScreen(v);
+    el.hidden = s.behind;
+    el.style.transform = 'translate(' + s.x + 'px,' + s.y + 'px)' + (el.classList.contains('dim-label') ? ' translate(-50%, -50%)' : '');
+  }
+  function axisParts(a, b) {                                            // mm
+    const d = b.clone().sub(a).multiplyScalar(10);
+    return { total: d.length(), L: Math.abs(d.z), D: Math.abs(d.x), H: Math.abs(d.y) };
+  }
+
+  // Find the point under the cursor: a corner if one is near, else an edge, else the surface.
+  function snapAt(cx, cy, touch) {
+    const r = canvas.getBoundingClientRect();
+    const mx = cx - r.left, my = cy - r.top;
+    ray.setFromCamera(new THREE.Vector2(mx / r.width * 2 - 1, -(my / r.height) * 2 + 1), camera);
+    const ghost = model.mats.bin.mesh.transparent;
+    const units = model.units.filter((u) => u.mesh.visible && !(u.c === 'bin' && ghost));
+    const hit = ray.intersectObjects(units.map((u) => u.mesh), false)[0];
+    const tol = touch ? 22 : 12;                                        // px
+    const depth = hit ? hit.distance : camera.position.distanceTo(controls.target);
+    const perPx = 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / r.height;
+    ray.params.Line.threshold = perPx * tol;
+    const near = hit ? hit.distance + perPx * 4 + 0.05 : Infinity;     // edges hidden behind the surface don't count
+    const lines = ray.intersectObjects(units.map((u) => u.edges), false).filter((h) => h.distance <= near);
+    const scr = (v) => { const s = toScreen(v); return Math.hypot(s.x - mx, s.y - my); };
+    let best = null;
+    for (const h of lines) {
+      const pa = h.object.geometry.attributes.position;
+      for (const k of [h.index, h.index + 1]) {
+        const v = new THREE.Vector3().fromBufferAttribute(pa, k).applyMatrix4(h.object.matrixWorld);
+        const d = scr(v), z = v.distanceTo(camera.position);
+        if (d > tol) continue;
+        // corners within a few px look like the same spot (e.g. front and back of a bar in a flat view):
+        // take the one nearest the camera, otherwise the one nearest the cursor
+        const better = !best || (Math.abs(d - best.d) < 4 ? z < best.z - 1e-3 : d < best.d);
+        if (better) best = { kind: 'vertex', p: v, d, z, unit: h.object.userData.unit };
+      }
+    }
+    if (!best) {
+      for (const h of lines) {
+        const d = scr(h.point), z = h.distance;
+        if (d > tol) continue;
+        const better = !best || (Math.abs(d - best.d) < 3 ? z < best.z - 1e-3 : d < best.d);
+        if (better) best = { kind: 'edge', p: h.point.clone(), d, z, unit: h.object.userData.unit };
+      }
+    }
+    if (!best && hit) best = { kind: 'face', p: hit.point.clone(), unit: hit.object.userData.unit };
+    if (!best) return null;
+    return { kind: best.kind, p: best.p, unit: best.unit, local: best.p.clone().sub(best.unit.mesh.position) };
+  }
+
+  function setHint() {
+    $('m-hint').innerHTML = !measuring
+      ? 'กดปุ่มแล้วคลิกจุดที่ 1 และจุดที่ 2 บนโมเดล จะดูดติดมุมและขอบชิ้นงาน<br>按下按钮后在模型上点击两点，自动吸附端点和边线'
+      : pendingA ? 'คลิกจุดที่ 2 · Esc ยกเลิก<br>点击第二点 · Esc 取消'
+                 : 'คลิกจุดที่ 1 บนโมเดล<br>点击第一点';
+  }
+  function setMeasuring(on) {
+    measuring = on;
+    pendingA = null; hover = null;
+    $('m-toggle').setAttribute('aria-pressed', String(on));
+    stage.classList.toggle('measuring', on);
+    if (on) select(null);
+    setHint();
+  }
+  $('m-toggle').addEventListener('click', () => setMeasuring(!measuring));
+  $('m-clear').addEventListener('click', clearMeasures);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !measuring) return;
+    if (pendingA) { pendingA = null; setHint(); } else setMeasuring(false);
+  });
+
+  function measureClick(e) {
+    const s = snapAt(e.clientX, e.clientY, e.pointerType === 'touch' || e.pointerType === 'pen');
+    if (!s) return;
+    const pt = { unit: s.unit, local: s.local };
+    if (!pendingA) { pendingA = pt; setHint(); return; }
+    if (pendingA.local.distanceTo(s.local) < 1e-4) return;             // same point twice
+    addMeasure(pendingA, pt);
+    pendingA = null; setHint();
+  }
+  function addMeasure(a, b) {
+    const label = document.createElement('div'); label.className = 'dim-label m-label';
+    overlay.appendChild(label);
+    const li = document.createElement('li');
+    const m = { a, b, label, li };
+    measures.push(m);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = '×';
+    del.setAttribute('aria-label', 'ลบ / 删除');
+    del.addEventListener('click', () => removeMeasure(m));
+    li.append(document.createElement('span'), document.createElement('div'), del);
+    li.children[0].className = 'no'; li.children[1].className = 'val';
+    const v = axisParts(a.local, b.local);
+    const big = document.createElement('b'); big.textContent = fmt(v.total) + ' mm';
+    const sub = document.createElement('span');
+    sub.textContent = 'ยาว/长 ' + fmt(v.L) + ' · ลึก/深 ' + fmt(v.D) + ' · สูง/高 ' + fmt(v.H);
+    li.children[1].append(big, sub);
+    $('m-list').appendChild(li);
+    renumber();
+  }
+  function removeMeasure(m) {
+    measures.splice(measures.indexOf(m), 1);
+    m.label.remove(); m.li.remove();
+    renumber();
+  }
+  function clearMeasures() {
+    measures.splice(0).forEach((m) => { m.label.remove(); m.li.remove(); });
+    pendingA = null; hover = null; setHint();
+    renumber();
+  }
+  function renumber() {
+    measures.forEach((m, i) => {
+      m.li.children[0].textContent = i + 1;
+      m.label.dataset.no = i + 1;
+    });
+    $('m-clear').disabled = measures.length === 0;
+  }
+
+  // mouse: show the snap point under the cursor (worked out once per frame)
+  canvas.addEventListener('pointermove', (e) => {
+    if (!measuring || !model || e.pointerType !== 'mouse' || e.buttons) { if (e.buttons) hover = null; return; }
+    hoverReq = [e.clientX, e.clientY];
+  });
+  canvas.addEventListener('pointerleave', () => { hoverReq = null; hover = null; });
+
+  function updateMeasures() {
+    if (hoverReq && measuring && model) { hover = snapAt(hoverReq[0], hoverReq[1], false); hoverReq = null; }
+    // a 2D line between the projected points, with a short cross-tick at each end
+    const path = (a, b) => {
+      const p = toScreen(a), q = toScreen(b);
+      if (p.behind || q.behind) return '';
+      let nx = q.y - p.y, ny = p.x - q.x;
+      const len = Math.hypot(nx, ny) || 1; nx = nx / len * 7; ny = ny / len * 7;
+      const f = (v) => v.toFixed(1);
+      return 'M' + f(p.x) + ' ' + f(p.y) + 'L' + f(q.x) + ' ' + f(q.y) +
+        'M' + f(p.x - nx) + ' ' + f(p.y - ny) + 'L' + f(p.x + nx) + ' ' + f(p.y + ny) +
+        'M' + f(q.x - nx) + ' ' + f(q.y - ny) + 'L' + f(q.x + nx) + ' ' + f(q.y + ny);
+    };
+    let d = '', dLive = '';
+    measures.forEach((m) => {
+      const a = worldOf(m.a), b = worldOf(m.b);
+      d += path(a, b);
+      setText(m.label, m.label.dataset.no + ') ' + fmt(axisParts(m.a.local, m.b.local).total) + ' mm');
+      place(m.label, a.clone().add(b).multiplyScalar(0.5));
+    });
+    // the line being drawn
+    const a = pendingA && worldOf(pendingA);
+    if (a) { place(dotA, a); } else dotA.hidden = true;
+    if (a && hover && measuring) {
+      dLive = path(a, hover.p);
+      setText(liveLabel, fmt(axisParts(pendingA.local, hover.local).total) + ' mm');
+      place(liveLabel, a.clone().add(hover.p).multiplyScalar(0.5));
+    } else liveLabel.hidden = true;
+    if (hover && measuring) {
+      if (snapEl.dataset.kind !== hover.kind) {
+        snapEl.dataset.kind = hover.kind;
+        snapEl.className = 'snap ' + hover.kind;
+        snapEl.firstChild.textContent = SNAP_TXT[hover.kind];
+      }
+      place(snapEl, hover.p);
+    } else snapEl.hidden = true;
+
+    if (pLine._d !== d) { pLine._d = d; pHalo.setAttribute('d', d); pLine.setAttribute('d', d); }
+    if (pLive._d !== dLive) { pLive._d = dLive; pLiveHalo.setAttribute('d', dLive); pLive.setAttribute('d', dLive); }
+  }
+
   /* ---------- render loop ---------- */
   (function tick() {
     if (anim) {
@@ -692,6 +935,7 @@
     }
     controls.update();
     updateSelection();
+    updateMeasures();
     renderer.render(scene, camera);
     requestAnimationFrame(tick);
   })();
