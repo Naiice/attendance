@@ -118,5 +118,35 @@
     "profile": "Aluminium 40×40",
     "folder": "std-shelf/sac-packing-case-trolley/",
     "updated": "2026-12-14"
+  },
+  {
+    "id": "sac-top-cushion",
+    "name": "SAC - TOP Cushion",
+    "type": "Roller Rack",
+    "desc_th": "ชั้นวางลูกกลิ้งสำหรับโฟมกันกระแทกด้านบน (TOP Cushion) SAC",
+    "desc_zh": "SAC顶部缓冲泡沫流利架",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-top-cushion/",
+    "updated": "2026-12-15"
+  },
+  {
+    "id": "sac-idu-cushion-side-rl",
+    "name": "SAC - IDU Cushion side RL",
+    "type": "Rack",
+    "desc_th": "ชั้นวางโฟมกันกระแทกด้านข้าง ซ้าย/ขวา (Cushion side RL) IDU SAC",
+    "desc_zh": "SAC室内机左右侧缓冲泡沫架",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-idu-cushion-side-rl/",
+    "updated": "2026-12-15"
+  },
+  {
+    "id": "sac-idu-skd-table-packing-case",
+    "name": "SAC - IDU SKD Table Packing Case",
+    "type": "Work Table",
+    "desc_th": "โต๊ะสำหรับวางลังบรรจุ (Packing Case) IDU SKD SAC",
+    "desc_zh": "SAC室内机SKD包装箱工作台",
+    "profile": "Aluminium 40×40",
+    "folder": "std-shelf/sac-idu-skd-table-packing-case/",
+    "updated": "2026-12-15"
   }
 ]
