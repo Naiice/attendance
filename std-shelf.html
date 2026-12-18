@@ -163,6 +163,45 @@
   .m-dot { position: absolute; left: 0; top: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
     background: var(--s-m); border: 1.5px solid #fff; pointer-events: none; }
   .stage.measuring canvas { cursor: crosshair; }
+  /* BOM popup */
+  .bom { position: fixed; inset: 0; z-index: 100; background: rgba(15,23,42,.45); display: grid; place-items: center; padding: 16px; }
+  .bom[hidden] { display: none; }
+  .bom-card { width: min(760px, 100%); max-height: min(86vh, 900px); display: flex; flex-direction: column;
+    background: var(--s-bg); color: var(--s-ink); border: 1px solid var(--s-edge); border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.35); overflow: hidden; }
+  .bom-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 10px; border-bottom: 1px solid var(--s-line); }
+  .bom-head h2 { margin: 0; font-size: 17px; }
+  .bom-head > div { flex: 1; min-width: 0; }
+  .bom-x { flex: none; width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; border-radius: 10px; }
+  .bom-scroll { overflow: auto; padding: 0 18px 16px; }
+  .bom-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .bom-table th { position: sticky; top: 0; background: var(--s-bg); text-align: left; font-size: 11px; color: var(--s-ink-3);
+    font-weight: 600; padding: 10px 8px 6px; border-bottom: 1px solid var(--s-line); white-space: nowrap; }
+  .bom-table td { padding: 6px 8px; border-bottom: 1px solid var(--s-line); vertical-align: top; }
+  .bom-table .num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .bom-table th:nth-child(1), .bom-table th:nth-child(3), .bom-table th:nth-child(4), .bom-table th:nth-child(5) { text-align: right; }
+  .bom-table .qty { font-weight: 700; }
+  .bom-table tbody tr:not(.grp) td:nth-child(2) { white-space: nowrap; }
+  @media (max-width: 520px) {
+    .bom { padding: 10px; }
+    .bom-scroll { padding: 0 10px 12px; }
+    .bom-table { font-size: 12px; }
+    .bom-table th, .bom-table td { padding-left: 4px; padding-right: 4px; }
+  }
+  .bom-table tr.grp td { background: color-mix(in srgb, var(--s-accent) 10%, transparent); font-weight: 700; font-size: 12.5px; padding-top: 9px; }
+  .bom-table tfoot td { font-weight: 600; border-bottom: 0; color: var(--s-ink-2); }
+  .bom-table tfoot tr:first-child td { border-top: 2px solid var(--s-line); }
+
+  /* automatic dimensions */
+  .a-toggle { width: 100%; padding: 8px 6px; }
+  .m-svg .aline { stroke: #334155; stroke-width: 1.6; }
+  html[data-theme="dark"] .m-svg .aline { stroke: #cbd5e1; }
+  .auto-svg .halo { stroke-width: 4.5; stroke-opacity: .85; }
+  html[data-theme="dark"] .auto-svg .halo { stroke: #0d131d; }
+  .dim-label.auto-label { background: #334155; }
+  .dim-label.level-label { background: #0f766e; }
+  .dim-label.bar-label { background: rgba(255,255,255,.92); color: #1f2937; border: 1px solid #94a3b8; box-shadow: none;
+    font-size: 11px; padding: 0 5px; }
+  html[data-theme="dark"] .dim-label.bar-label { background: rgba(15,23,42,.88); color: #e2e8f0; border-color: #475569; }
 
   .stage { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; background: var(--s-scene);
     border: 1px solid var(--s-edge); box-shadow: 0 8px 28px rgba(30,41,59,.09); }
@@ -208,6 +247,8 @@
     }
     .panel .brand { display: none; }       /* the model name is already on the menu bar */
     #sec-pick { order: 1; }                /* what you tapped comes first */
+    #sec-bom { order: 1; }
+    #sec-auto { order: 1; }
     #sec-measure { order: 1; }
     #sec-explode { order: 2; }
     #sec-views { order: 3; }
@@ -286,7 +327,7 @@
     <section id="sec-parts">
       <p class="label">แสดงชิ้นส่วน / 显示部件</p>
       <div class="toggles">
-        <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครงอลูมิเนียม / 铝型材<span class="n" id="n-frame"></span></label>
+        <label class="tg"><input type="checkbox" id="t-frame" checked><span class="sw"></span><span class="chip" style="background:#c3c8cf"></span>โครง / 框架<span class="n" id="n-frame"></span></label>
         <label class="tg"><input type="checkbox" id="t-panel" checked><span class="sw"></span><span class="chip" style="background:#e2ddd3"></span>แผ่นเพลท / 板材<span class="n" id="n-panel"></span></label>
         <label class="tg"><input type="checkbox" id="t-roller" checked><span class="sw"></span><span class="chip" style="background:#3b4048"></span>รางลูกกลิ้ง / 滚轮条<span class="n" id="n-roller"></span></label>
         <label class="tg"><input type="checkbox" id="t-bin" checked><span class="sw"></span><span class="chip" style="background:#2f4fd8"></span>กล่อง / 周转箱<span class="n" id="n-bin"></span></label>
@@ -299,6 +340,17 @@
     <section id="sec-pick">
       <p class="label">ชิ้นที่เลือก / 选中部件</p>
       <div class="pick" id="pick" aria-live="polite"></div>
+    </section>
+
+    <section id="sec-bom">
+      <p class="label">รายการวัสดุ / 物料清单 (BOM)</p>
+      <button type="button" id="b-open" class="a-toggle">ดูตาราง BOM<br>查看物料清单</button>
+    </section>
+
+    <section id="sec-auto">
+      <p class="label">ระยะอัตโนมัติ / 自动尺寸 (cm)</p>
+      <button type="button" id="a-toggle" class="a-toggle" aria-pressed="false">แสดงระยะทั้งหมด<br>显示全部尺寸</button>
+      <p class="m-hint">ขนาดรวม ยาว/ลึก/สูง · ความสูงแต่ละชั้น (↑) · ความยาวคานทุกท่อน<br>总长宽高 · 各层高度 (↑) · 每根型材长度</p>
     </section>
 
     <section id="sec-measure">
@@ -340,6 +392,26 @@
       <div class="loading" id="loading"><div>กำลังโหลดโมเดล / 正在加载模型 <span id="pct">0%</span><div class="bar"><i id="barI"></i></div></div></div>
       <div class="tag">หน่วย cm · 单位 cm</div>
     </main>
+  </div>
+</div>
+
+<div class="bom" id="bom" hidden>
+  <div class="bom-card" role="dialog" aria-modal="true" aria-labelledby="bomTitle">
+    <header class="bom-head">
+      <div>
+        <h2 id="bomTitle">BOM</h2>
+        <p class="sub">หน่วย cm · 单位 cm · ยาว = ความยาวตัด / 长 = 下料长度</p>
+      </div>
+      <button type="button" id="bomClose" class="bom-x" aria-label="ปิด / 关闭">×</button>
+    </header>
+    <div class="bom-scroll">
+      <table class="bom-table">
+        <thead><tr><th>#</th><th>หน้าตัด / 截面</th><th>ขนาด / 尺寸 (cm)</th><th>จำนวน / 数量</th><th>รวม / 合计 (m)</th></tr></thead>
+        <tbody id="bomBody"></tbody>
+        <tfoot id="bomFoot"></tfoot>
+      </table>
+      <p class="m-hint" id="bomEmpty" hidden>ไม่มีชิ้นส่วนโครง / 无框架零件</p>
+    </div>
   </div>
 </div>
 
@@ -543,7 +615,7 @@
       units.push(unit);
       i = j;
     }
-    model = { pos, parts, units, partUnit, mats, center, radius: all.getSize(new THREE.Vector3()).length() / 2 };
+    model = { pos, parts, units, partUnit, mats, center, box: all, radius: all.getSize(new THREE.Vector3()).length() / 2 };
     shownExplode = explode;                   // a new model keeps the current explode amount
     syncVis(); applyGhost(); applyExplode();
     goView('iso', true);
@@ -1081,6 +1153,240 @@
     if (pLive._d !== dLive) { pLive._d = dLive; pLiveHalo.setAttribute('d', dLive); pLive.setAttribute('d', dLive); }
   }
 
+  /* ---------- BOM popup: parts grouped by kind, section and size, with quantity ---------- */
+  // Material is told apart by the mesh: an aluminium profile has T-slots (hundreds of triangles),
+  // a plain square steel tube has only a few dozen.
+  const BOM_KIND = {
+    alu:   { order: 0, name: 'โปรไฟล์อลูมิเนียม / 铝型材' },
+    sq:    { order: 1, name: 'เหล็กกล่องสี่เหลี่ยม / 方钢管' },
+    steel: { order: 2, name: 'เหล็กแบน/เหล็กรูปพรรณ / 扁钢·型钢' },
+    panel: { order: 3, name: 'แผ่นเพลท / 板材' },
+    track: { order: 4, name: 'รางลูกกลิ้ง / 滚轮条' },
+    wire:  { order: 5, name: 'ลวด / 钢丝' },
+    small: { order: 6, name: 'ชิ้นส่วนเล็ก / 小零件' },
+  };
+  const cm = (mm) => Math.round(mm / 10);
+  function bomRows() {
+    const groups = new Map();
+    const add = (key, row, len) => {
+      const g = groups.get(key);
+      if (g) { g.qty++; g.total += len || 0; } else groups.set(key, Object.assign({ qty: 1, total: len || 0 }, row));
+    };
+    const sizeTxt = (d) => d.map(fmt).join(' × ');
+    model.parts.forEach((p) => {
+      if (p.c !== 'frame' && p.c !== 'panel') return;
+      const [L, W, H] = p.d;
+      if (p.c === 'panel') {
+        add('panel|' + p.d.map(cm).join('x'), { kind: 'panel', sec: describe(p)[0], size: sizeTxt(p.d), len: cm(L) });
+        return;
+      }
+      if (W < 1 || H < 0.5) { add('wire|' + cm(L), { kind: 'wire', sec: '', size: fmt(L), len: cm(L) }, L); return; }
+      if (L < 50 || L < 3 * Math.max(W, H)) { add('small|' + p.d.map(cm).join('x'), { kind: 'small', sec: '', size: sizeTxt(p.d), len: cm(L) }); return; }
+      let a = Math.round(Math.max(W, H)), b = Math.round(Math.min(W, H));
+      if (a - b <= 1) a = b;                                             // 33×32 is a 32×32 bar seen at a slant
+      const kind = p.n >= 150 ? 'alu' : Math.abs(W - H) < 3 ? 'sq' : 'steel';
+      const sec = a + '×' + b + ' mm';
+      add(kind + '|' + sec + '|' + cm(L), { kind, sec, size: fmt(L), len: cm(L) }, L);
+    });
+    // roller tracks: one row per track length, with the rollers it carries
+    model.units.forEach((u, ui) => {
+      if (u.c !== 'roller') return;
+      const ps = model.parts.filter((p, i) => model.partUnit[i] === ui);
+      const track = ps.reduce((m, p) => (p.d[0] > m.d[0] ? p : m), ps[0]);
+      if (track.d[0] <= 100) return;
+      const wheels = ps.filter((p) => p !== track && p.d[0] <= 100 && p.d[2] > 20).length;
+      add('track|' + cm(track.d[0]) + '|' + wheels,
+        { kind: 'track', sec: wheels ? 'ลูกกลิ้ง/ราง / 滚轮/条 × ' + wheels : '', size: fmt(track.d[0]), len: cm(track.d[0]) }, track.d[0]);
+    });
+    return [...groups.values()].sort((x, y) => BOM_KIND[x.kind].order - BOM_KIND[y.kind].order ||
+      (x.sec < y.sec ? 1 : x.sec > y.sec ? -1 : 0) || y.len - x.len);
+  }
+
+  function openBom() {
+    if (!model) return;
+    const rows = bomRows();
+    const shelf = shelves.find((s) => s.id === currentId);
+    $('bomTitle').textContent = 'BOM · ' + (shelf ? shelf.name : '');
+    const body = $('bomBody');
+    body.replaceChildren();
+    const td = (tr, text, cls) => { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; };
+    let kind = null, no = 0;
+    const metres = {};                                                   // total metres per kind + section
+    rows.forEach((r) => {
+      if (r.kind !== kind) {
+        kind = r.kind;
+        const tr = document.createElement('tr'); tr.className = 'grp';
+        const c = td(tr, BOM_KIND[kind].name); c.colSpan = 5;
+        body.appendChild(tr);
+      }
+      const tr = document.createElement('tr');
+      td(tr, ++no, 'num');
+      td(tr, r.sec);
+      td(tr, r.size, 'num');
+      td(tr, r.qty, 'num qty');
+      td(tr, r.total ? (r.total / 1000).toFixed(2) : '', 'num');
+      body.appendChild(tr);
+      if (r.total && r.kind !== 'track') {
+        const k = BOM_KIND[r.kind].name + (r.sec ? ' ' + r.sec : '');
+        metres[k] = (metres[k] || 0) + r.total;
+      }
+    });
+    const foot = $('bomFoot');
+    foot.replaceChildren();
+    Object.entries(metres).forEach(([k, mm]) => {
+      const tr = document.createElement('tr');
+      const c = td(tr, 'รวม / 合计 · ' + k); c.colSpan = 4;
+      td(tr, (mm / 1000).toFixed(2), 'num');
+      foot.appendChild(tr);
+    });
+    $('bomEmpty').hidden = rows.length > 0;
+    $('bom').hidden = false;
+    $('bomClose').focus();
+  }
+  const closeBom = () => { $('bom').hidden = true; $('b-open').focus(); };
+  $('b-open').addEventListener('click', openBom);
+  $('bomClose').addEventListener('click', closeBom);
+  $('bom').addEventListener('click', (e) => { if (e.target === $('bom')) closeBom(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('bom').hidden) { e.stopImmediatePropagation(); closeBom(); } }, true);
+
+  /* ---------- automatic dimensions: overall L/D/H, height of each level, length of every bar ---------- */
+  let autoOn = false;
+  const autoSvg = document.createElementNS(SVGNS, 'svg'); autoSvg.setAttribute('class', 'm-svg auto-svg');
+  const aHalo = document.createElementNS(SVGNS, 'path'); aHalo.setAttribute('class', 'halo');
+  const aLine = document.createElementNS(SVGNS, 'path'); aLine.setAttribute('class', 'aline');
+  autoSvg.append(aHalo, aLine);
+  overlay.prepend(autoSvg);                    // under the measure lines and labels
+  let autoInfo = null;                         // worked out once per model
+  const autoLabels = [];                       // pool of label divs
+  function autoLabel(i, cls) {
+    while (autoLabels.length <= i) {
+      const el = document.createElement('div'); el.hidden = true;
+      overlay.insertBefore(el, autoSvg.nextSibling);
+      autoLabels.push(el);
+    }
+    const el = autoLabels[i];
+    if (el._cls !== cls) { el._cls = cls; el.className = 'dim-label ' + cls; }
+    return el;
+  }
+
+  function buildAutoInfo() {
+    const box = model.box;                     // the mesh's own extent: same numbers as the overall size panel
+    // levels: tops of horizontal frame bars and of flat panels, grouped within 1 cm
+    const tops = [];
+    model.parts.forEach((p) => {
+      const o = p.o;
+      if (p.c === 'frame' && p.d[0] >= 100 && Math.abs(o[4]) < 0.05) tops.push(partBox(p).max.y);
+      if (p.c === 'panel' && Math.abs(o[10]) > 0.7) tops.push(partBox(p).max.y);
+    });
+    tops.sort((a, b) => a - b);
+    const levels = [];
+    tops.forEach((y) => {
+      if (y - box.min.y < 2) return;                                   // feet on the floor
+      if (levels.length && y - levels[levels.length - 1] < 1) levels[levels.length - 1] = y;
+      else levels.push(y);
+    });
+    // bars to label: frame pieces 5 cm or longer, longest first (they win when labels overlap)
+    const bars = model.parts.map((p, i) => i).filter((i) => model.parts[i].c === 'frame' && model.parts[i].d[0] >= 50)
+      .sort((a, b) => model.parts[b].d[0] - model.parts[a].d[0]);
+    autoInfo = { box, levels, bars };
+  }
+
+  function setAuto(on) {
+    autoOn = on;
+    $('a-toggle').setAttribute('aria-pressed', String(on));
+    if (!on) { autoLabels.forEach((l) => { l.hidden = true; }); aHalo.setAttribute('d', ''); aLine.setAttribute('d', ''); aLine._d = ''; }
+  }
+  $('a-toggle').addEventListener('click', () => setAuto(!autoOn));
+
+  function updateAuto() {
+    if (!autoOn || !model) return;
+    if (!autoInfo || autoInfo.model !== model) { buildAutoInfo(); autoInfo.model = model; }
+    const { box, levels, bars } = autoInfo;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    const gap = Math.max(4, model.radius * 0.07);
+    const f = (v) => v.toFixed(1);
+    let d = '', n = 0;
+    const placed = [];                                                 // screen boxes of labels already shown
+    const fits = (x, y, text) => {
+      const bw = text.length * 7 + 14, bh = 20;
+      const r = { x0: x - bw / 2, x1: x + bw / 2, y0: y - bh / 2, y1: y + bh / 2 };
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) return false;
+      if (placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) return false;
+      placed.push(r);
+      return true;
+    };
+    const show = (cls, text, at, force) => {
+      const s = toScreen(at);
+      if (s.behind || (!fits(s.x, s.y, text) && !force)) return;
+      const el = autoLabel(n++, cls);
+      setText(el, text);
+      el.hidden = false;
+      el.style.transform = 'translate(' + s.x + 'px,' + s.y + 'px) translate(-50%, -50%)';
+    };
+    // a dimension line a..b with ticks; `out` pushes it away from the model
+    const dimLine = (a, b, out, tick) => {
+      const p = toScreen(a), q = toScreen(b);
+      if (p.behind || q.behind) return;
+      const ext = (v) => { const e = toScreen(v.clone().sub(out)); return e; };
+      const ea = ext(a), eb = ext(b);
+      d += 'M' + f(p.x) + ' ' + f(p.y) + 'L' + f(q.x) + ' ' + f(q.y);
+      if (!ea.behind) d += 'M' + f(ea.x) + ' ' + f(ea.y) + 'L' + f(p.x) + ' ' + f(p.y);   // extension lines back to the model
+      if (!eb.behind) d += 'M' + f(eb.x) + ' ' + f(eb.y) + 'L' + f(q.x) + ' ' + f(q.y);
+      for (const t of tick || []) {
+        const ts = toScreen(t);
+        if (!ts.behind) d += 'M' + f(ts.x - 6) + ' ' + f(ts.y) + 'L' + f(ts.x + 6) + ' ' + f(ts.y);
+      }
+    };
+
+    // overall size and levels only make sense while the model is assembled
+    if (explode < 0.01) {
+      const c = box.getCenter(new THREE.Vector3());
+      const sx = camera.position.x >= c.x ? 1 : -1, sz = camera.position.z >= c.z ? 1 : -1;
+      const X = sx > 0 ? box.max.x : box.min.x, Z = sz > 0 ? box.max.z : box.min.z;
+      const Xb = sx > 0 ? box.min.x : box.max.x, Zb = sz > 0 ? box.min.z : box.max.z;
+      const y0 = box.min.y;
+      // L along the front floor edge, D along the side floor edge
+      const oL = new THREE.Vector3(sx * gap, 0, 0), oD = new THREE.Vector3(0, 0, sz * gap);
+      const l0 = new THREE.Vector3(X, y0, box.min.z).add(oL), l1 = new THREE.Vector3(X, y0, box.max.z).add(oL);
+      const d0 = new THREE.Vector3(box.min.x, y0, Z).add(oD), d1 = new THREE.Vector3(box.max.x, y0, Z).add(oD);
+      dimLine(l0, l1, oL); dimLine(d0, d1, oD);
+      // H up the far corner on the length side
+      const oH = new THREE.Vector3(sx * gap, 0, -sz * gap * 0.3);
+      const h0 = new THREE.Vector3(X, box.min.y, Zb).add(oH), h1 = new THREE.Vector3(X, box.max.y, Zb).add(oH);
+      dimLine(h0, h1, oH);
+      // levels: a height scale up the corner on the depth side, one tick per level
+      const oV = new THREE.Vector3(-sx * gap * 0.3, 0, sz * gap);
+      const v0 = new THREE.Vector3(Xb, y0, Z).add(oV);
+      const vTop = new THREE.Vector3(Xb, levels.length ? levels[levels.length - 1] : y0, Z).add(oV);
+      const ticks = levels.map((y) => new THREE.Vector3(Xb, y, Z).add(oV));
+      if (levels.length) dimLine(v0, vTop, oV, ticks);
+      show('auto-label', 'L ' + fmt((box.max.z - box.min.z) * 10) + ' cm', l0.clone().add(l1).multiplyScalar(0.5), true);
+      show('auto-label', 'D ' + fmt((box.max.x - box.min.x) * 10) + ' cm', d0.clone().add(d1).multiplyScalar(0.5), true);
+      show('auto-label', 'H ' + fmt((box.max.y - box.min.y) * 10) + ' cm', h0.clone().add(h1).multiplyScalar(0.5), true);
+      // label each level beside its tick, from the top down so the top one always shows
+      for (let i = ticks.length - 1; i >= 0; i--) {
+        const s = toScreen(ticks[i]);
+        if (s.behind) continue;
+        const text = '↑ ' + fmt((levels[i] - y0) * 10);
+        const dx = (sx * sz > 0 ? -1 : 1) * (text.length * 3.5 + 14);           // to the outer side
+        const half = text.length * 3.5 + 10;                               // keep it inside the view
+        const x = Math.min(w - half - 4, Math.max(half + 4, s.x + dx)), y = s.y;
+        if (!fits(x, y, text)) continue;
+        const el = autoLabel(n++, 'level-label');
+        setText(el, text); el.hidden = false;
+        el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%, -50%)';
+      }
+    }
+    // every visible frame bar: its length at its centre (follows explode)
+    for (const i of bars) {
+      const p = model.parts[i], unit = model.units[model.partUnit[i]];
+      if (!unit.mesh.visible) continue;
+      show('bar-label', fmt(p.d[0]), new THREE.Vector3(p.o[0], p.o[1], p.o[2]).add(unit.mesh.position));
+    }
+    for (let i = n; i < autoLabels.length; i++) autoLabels[i].hidden = true;
+    if (aLine._d !== d) { aLine._d = d; aHalo.setAttribute('d', d); aLine.setAttribute('d', d); }
+  }
+
   /* ---------- render loop ---------- */
   (function tick() {
     if (anim) {
@@ -1099,6 +1405,7 @@
     controls.update();
     updateSelection();
     updateMeasures();
+    updateAuto();
     renderer.render(scene, camera);
     requestAnimationFrame(tick);
   })();

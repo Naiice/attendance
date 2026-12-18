@@ -15,7 +15,7 @@
     "type": "Slope Rack",
     "desc_th": "ขาตั้งวางกล่องชิ้นส่วน 1 ใบ แบบเอียง",
     "desc_zh": "单箱倾斜料架",
-    "profile": "Aluminium 32×32",
+    "profile": "Steel square tube 32×32",
     "folder": "std-shelf/1-tray-slope/",
     "updated": "2026-12-18"
   },
@@ -95,7 +95,7 @@
     "type": "Trolley",
     "desc_th": "รถเข็นสำหรับแผ่นหน้าและแผ่นบนตู้ SAC",
     "desc_zh": "SAC机柜前板和顶板周转车",
-    "profile": "Aluminium 40×40",
+    "profile": "Steel square tube 40×40",
     "folder": "std-shelf/sac-cabinet-front-top/",
     "updated": "2026-12-14"
   },
@@ -105,7 +105,7 @@
     "type": "Trolley",
     "desc_th": "รถเข็นสำหรับแผ่นข้างตู้ SAC",
     "desc_zh": "SAC机柜侧板周转车",
-    "profile": "Aluminium 40×40",
+    "profile": "Steel square tube 40×40",
     "folder": "std-shelf/sac-cabinet-side/",
     "updated": "2026-12-14"
   },
@@ -115,7 +115,7 @@
     "type": "Trolley",
     "desc_th": "รถเข็นสำหรับกล่องไฟฟ้า (Electrics box) SAC",
     "desc_zh": "SAC电控盒周转车",
-    "profile": "Aluminium 40×40",
+    "profile": "Steel square tube 40×40",
     "folder": "std-shelf/sac-electrics-box-trolley/",
     "updated": "2026-12-14"
   },
@@ -125,7 +125,7 @@
     "type": "Trolley",
     "desc_th": "รถเข็นสำหรับลังบรรจุ (Packing Case) SAC",
     "desc_zh": "SAC包装箱周转车",
-    "profile": "Aluminium 40×40",
+    "profile": "Steel square tube 40×40",
     "folder": "std-shelf/sac-packing-case-trolley/",
     "updated": "2026-12-14"
   },
