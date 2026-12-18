@@ -164,6 +164,8 @@ def leftover_group(size):
         return "frame"                              # hair-thin wire (e.g. a net), however long
     if s[1] >= 40 and (s[0] <= 2.5 or (s[0] <= 6 and s[0] <= 0.05 * s[1])):
         return "panel"                              # a plate or a thin deck fixed to the frame
+    if s[1] <= 6 and s[1] <= 1.3 * s[0] and s[2] >= 10 * s[1]:
+        return "frame"                              # a long profile at an angle (a sloped bar)
     if s[0] > 25 or s[2] >= 60:
         return "load"                               # goods resting on it: a foam stack, cabinet panels
     return "frame"                                  # brackets, clips, hooks, handles, casters

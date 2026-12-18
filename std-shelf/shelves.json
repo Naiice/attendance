@@ -10,6 +10,16 @@
     "updated": "2026-12-15"
   },
   {
+    "id": "1-tray-slope",
+    "name": "1 Tray Slope",
+    "type": "Slope Rack",
+    "desc_th": "ขาตั้งวางกล่องชิ้นส่วน 1 ใบ แบบเอียง",
+    "desc_zh": "单箱倾斜料架",
+    "profile": "Aluminium 32×32",
+    "folder": "std-shelf/1-tray-slope/",
+    "updated": "2026-12-18"
+  },
+  {
     "id": "table-1-tray",
     "name": "Table 1 Tray",
     "type": "Work Table",
